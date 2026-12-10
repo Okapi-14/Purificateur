@@ -10,6 +10,7 @@ public static class BossBuilder
     public struct Mats
     {
         public Material stone, iron, dark, core, eye, crack, edge;
+        public GameObject weaponModel;   // optional imported model replacing the cube cleaver (visual only)
     }
 
     const int BossLayer = 9;
@@ -111,6 +112,14 @@ public static class BossBuilder
         Cube("Edge", weapon, new Vector3(0f, -0.62f, 4.6f), new Vector3(0.3f, 0.1f, 6.2f), m.edge, Col.None);
         Cube("BladeTip", weapon, new Vector3(0f, -0.05f, 7.75f), new Vector3(0.28f, 1.0f, 0.5f), m.iron, Col.Trigger, Quaternion.Euler(30f, 0f, 0f));
         var tip = Pivot("WeaponTip", weapon, new Vector3(0f, 0f, 7.9f));
+        if (m.weaponModel)
+        {
+            // Imported model (giant shovel): long axis along +Z from the fist, blade width along Y like the cleaver.
+            // The cube cleaver stays as invisible triggers so sword hits on the weapon still register.
+            foreach (var r in weapon.GetComponentsInChildren<Renderer>(true)) r.enabled = false;
+            var model = ModelFit.Fit(m.weaponModel, weapon, Quaternion.LookRotation(Vector3.right, Vector3.forward), 2, 8.6f, -0.7f, BossLayer);
+            model.name = "Pelle";
+        }
 
         // ---------------------------------------------------------------- core (weak point)
         var coreGo = new GameObject("Core");

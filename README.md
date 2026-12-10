@@ -1,6 +1,6 @@
 # Purificateur (titre provisoire)
 
-Prototype jouable d'un jeu d'action en vue à la première personne : un assassin « purificateur » armé d'une épée affronte un colosse géant dans une arène en ruines inspirée d'un Paris haussmannien gothique. Tout est en greybox (cubes), sons synthétisés au lancement, animations du boss 100 % procédurales.
+Prototype jouable d'un jeu d'action en vue à la première personne : un assassin « purificateur » armé d'une épée affronte un colosse géant dans un cimetière en ruines. Le décor utilise le pack gratuit NecroPOLY, le boss est construit en cubes avec des animations 100 % procédurales, et les sons sont synthétisés au lancement.
 
 **Moteur :** Unity 6 (6000.6.12f1), pipeline Built-in, ancien Input Manager.
 
@@ -10,8 +10,8 @@ Prototype jouable d'un jeu d'action en vue à la première personne : un assassi
 - **Combat :** combo de 3 coups, blocage (coûte de la vie), parade parfaite (fait monter la posture du boss), 3 fioles de soin.
 - **Lisibilité :** alerte sonore + éclat lumineux 0,3 s avant chaque impact (blanc = parable, rouge = périlleux, il faut esquiver), alertes sur les bords de l'écran selon la direction, intensité réglable.
 - **Feedbacks :** hitstop, étincelles, recul de caméra, tremblement, ralenti sur l'exécution.
-- **Boss « le Colosse » à 3 phases :** 8 attaques (balayage, écrasement, combo, revers, piétinement, balayage haut, charge, recul). Son point faible (le cœur) change d'emplacement à chaque phase : ventre, dos, tête. On peut le frapper en s'infiltrant jusqu'à lui ou après avoir brisé la posture du boss.
-- **Arène :** façades haussmanniennes, fontaine, maison en ruine, aqueduc, façade d'église, colonnades, escaliers de piliers, murs pour wallrun, obstacles partout.
+- **Boss « le Colosse » à 3 phases :** 8 attaques (balayage, écrasement, combo, revers, piétinement, balayage haut, charge, recul). Son point faible (le cœur) change d'emplacement à chaque phase : dos, ventre, tête. Il faut le frapper à l'épée, au corps à corps, en s'infiltrant jusqu'à lui ou après avoir brisé sa posture. Chaque cœur brisé projette le joueur loin du boss pendant que celui-ci change de phase.
+- **Arène :** cimetière clos (murs d'enceinte, mausolée, chapelle, galerie de cryptes, obélisques, escaliers de piliers, murs pour le wallrun, tombes, lanternes, arbres morts), entouré de quartiers entiers du pack NecroPOLY.
 
 ## Contrôles (AZERTY et QWERTY)
 
@@ -24,10 +24,17 @@ Prototype jouable d'un jeu d'action en vue à la première personne : un assassi
 | Attaquer | Clic gauche |
 | Bloquer / parer (au bon moment) | Clic droit |
 | Soin | R |
-| Frappe purificatrice (sur le cœur exposé) | E ou F |
 | Pause / options | Échap ou P |
 
 Wallrun : sauter contre un mur en courant le long. Escalade : sauter face à un mur.
+
+## Assets externes (Unity Asset Store, licence standard)
+
+- Low Poly Cemetery Kit: NecroPOLY (EmacEArt) : décor du cimetière. Pack prévu pour URP : ses matériaux sont convertis en Built-in par `AssetTools.ConvertMaterials`.
+- FREE Hand-Painted WW2 MPL-50 Shovel (GrunoKromer) : arme du boss.
+- Rusty Sword (Danvil) : épée du joueur.
+
+Ces assets ne doivent pas être redistribués en dehors de ce dépôt privé.
 
 ## Lancer le projet
 
