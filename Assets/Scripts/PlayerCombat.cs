@@ -15,7 +15,7 @@ public struct AttackHit
 
 /// <summary>
 /// Sword combat: 3-hit combo, block (chip damage), perfect parry (posture damage + strong feedback),
-/// heal flasks, and the "Frappe purificatrice" execution on the boss weak point.
+/// heal flasks, and sword strikes on the boss weak point (phase change + knockback).
 /// </summary>
 public class PlayerCombat : MonoBehaviour
 {
@@ -39,7 +39,8 @@ public class PlayerCombat : MonoBehaviour
     [Header("Offense")]
     public float swordRange = 3.2f;
     public float swordPosture = 3f;
-    public float executeRange = 9.5f;
+    public float coreReach = 4.2f;        // sword reach on the weak point (core radius included)
+    public float phaseKnockback = 22f;    // horizontal bump when a core breaks
 
     public enum CState { Idle, Attack, Heal, Execute, Stagger, Dead }
     [Header("Debug")]
@@ -69,7 +70,7 @@ public class PlayerCombat : MonoBehaviour
         DisplayHealth = Mathf.MoveTowards(DisplayHealth, health, Time.deltaTime * 35f);
         if (cstate == CState.Dead || !gm || !gm.Playing) { if (sword) sword.SetBlocking(false); return; }
 
-        CoreTargetable = cstate != CState.Execute && CheckCoreTarget();
+        CoreTargetable = cstate != CState.Execute && CoreInReach();
 
         // Block / parry: always responsive, even mid-swing (the swing is cancelled).
         if (PInput.blockDown && cstate != CState.Execute && cstate != CState.Heal)
@@ -85,21 +86,20 @@ public class PlayerCombat : MonoBehaviour
         switch (cstate)
         {
             case CState.Idle:
-                if ((PInput.execDown || PInput.attackDown) && CoreTargetable) StartCoroutine(Execution());
-                else if (PInput.attackDown) StartSwing();
+                if (PInput.attackDown) StartSwing();
                 else if (PInput.healDown && flasks > 0 && health < maxHealth) StartHeal();
                 break;
 
             case CState.Attack:
             {
                 float t = Time.time - attackStart;
-                if (PInput.attackDown || PInput.execDown) attackQueued = true;
+                if (PInput.attackDown) attackQueued = true;
                 if (!hitDone && t >= 0.09f) { hitDone = true; SwordHit(); }
+                if (cstate != CState.Attack) break; // the hit may have triggered a core strike
                 if (t >= 0.18f && attackQueued)
                 {
                     attackQueued = false;
-                    if (CoreTargetable) StartCoroutine(Execution());
-                    else StartSwing();
+                    StartSwing();
                 }
                 else if (t >= 0.3f) cstate = CState.Idle;
                 break;
@@ -140,6 +140,8 @@ public class PlayerCombat : MonoBehaviour
     {
         Vector3 origin = cam.transform.position;
         Vector3 fwd = cam.transform.forward;
+        // The weak point takes priority: a sword blow that reaches it destroys it.
+        if (CoreInReach()) { StartCoroutine(CoreStrike()); return; }
         Vector3 c = origin + fwd * (swordRange * 0.6f);
         var cols = Physics.OverlapSphere(c, swordRange * 0.45f, ~((1 << 2) | (1 << 8)), QueryTriggerInteraction.Collide);
         foreach (var col in cols)
@@ -163,69 +165,58 @@ public class PlayerCombat : MonoBehaviour
         }
     }
 
-    bool CheckCoreTarget()
+    /// <summary>True when the boss's weak point is open and within sword reach in front of the player.</summary>
+    bool CoreInReach()
     {
         var boss = gm.boss;
-        if (!boss || !boss.core || !boss.core.Targetable) return false;
+        if (!boss || !boss.CoreOpen) return false;
         Vector3 cp = cam.transform.position;
         Vector3 d = boss.core.transform.position - cp;
         float dist = d.magnitude;
-        if (dist > executeRange) return false;
-        if (Vector3.Angle(cam.transform.forward, d) > (dist < 3f ? 40f : 18f)) return false;
+        if (dist > coreReach) return false;
+        if (Vector3.Angle(cam.transform.forward, d) > (dist < 2f ? 70f : 40f)) return false;
         if (Physics.Raycast(cp, d / dist, out RaycastHit hit, dist + 1f, ~((1 << 2) | (1 << 8)), QueryTriggerInteraction.Ignore))
             return hit.collider == boss.core.col;
         return false;
     }
 
-    IEnumerator Execution()
+    /// <summary>
+    /// The sword reaches the core: freeze-frame, the core shatters, the boss changes phase
+    /// and the shockwave throws the player far back (no chaining phases during the transition).
+    /// </summary>
+    IEnumerator CoreStrike()
     {
         var boss = gm.boss;
-        var core = boss.core;
+        Vector3 corePos = boss.core.transform.position;
         cstate = CState.Execute;
         sword.SetBlocking(false);
         boss.OnExecutionStart();
         motor.BeginLock();
-
-        Vector3 startCam = cam.transform.parent.position;
-        Vector3 corePos = core.transform.position;
-        Vector3 dir = (corePos - startCam).normalized;
-        Vector3 endCam = corePos - dir * 1.3f;
-        Vector3 camOffset = motor.cameraHolder.position - motor.transform.position;
-        float dur = Mathf.Clamp(Vector3.Distance(startCam, endCam) / 38f, 0.08f, 0.26f);
-
-        sword.PlayThrustWind();
-        camFX.FovKick(18f);
-        SoundBank.Play2D("dash", 1f, 0.8f);
-
-        float t = 0f;
-        while (t < dur)
-        {
-            float dt = Time.unscaledDeltaTime;
-            t += dt;
-            float k = 1f - Mathf.Pow(1f - Mathf.Clamp01(t / dur), 2f);
-            motor.transform.position = Vector3.Lerp(startCam, endCam, k) - camOffset;
-            motor.LookToward(corePos, 25f, dt);
-            yield return null;
-        }
         motor.LookToward(corePos, 1000f, 1f);
 
-        // The strike.
         sword.PlayThrust();
         SoundBank.Play2D("execute", 1f);
         SoundBank.Play2D("shatter", 0.8f);
-        gm.Hitstop(0.14f);
+        gm.Hitstop(0.16f);
         camFX.Shake(0.9f);
         camFX.Kick(new Vector3(-6f, 0f, 0f));
         gm.hud.Flash(new Color(1f, 0.55f, 0.15f), 0.6f);
         gm.fx.CoreShatter(corePos);
-        yield return new WaitForSecondsRealtime(0.14f);
+        yield return new WaitForSecondsRealtime(0.18f);
 
-        gm.SlowMo(0.3f, 0.9f);
+        gm.SlowMo(0.35f, 0.7f);
         boss.OnCoreDestroyed();
-        yield return new WaitForSecondsRealtime(0.3f);
 
-        motor.EndLock(-dir * 6f + Vector3.up * 5f);
-        invulnUntil = Time.time + 1.2f;
+        // Phase-change bump: a shockwave from the core blasts the player away from the boss.
+        Vector3 away = motor.transform.position - boss.transform.position;
+        away.y = 0f;
+        if (away.sqrMagnitude < 0.01f) away = -motor.transform.forward;
+        away.Normalize();
+        gm.fx.Shockwave(corePos, 6f, 0.5f);
+        SoundBank.Play2D("impact", 1f, 0.8f);
+        camFX.FovKick(-12f);
+        motor.EndLock(away * phaseKnockback + Vector3.up * 11f);
+        invulnUntil = Time.time + 1.6f;
         cstate = CState.Idle;
     }
 

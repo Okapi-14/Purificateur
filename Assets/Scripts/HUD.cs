@@ -256,7 +256,7 @@ public class HUD : MonoBehaviour
         Diamond(p, size + 6f, new Color(0f, 0f, 0f, a * 0.5f));
         Diamond(p, size * pulse, new Color(1f, 0.55f, 0.15f, a));
         if (targetable)
-            Text(new Rect(W / 2f - 300, H / 2f + 40, 600, 36), "[E] ou [Clic]  FRAPPE PURIFICATRICE", sCenter, new Color(1f, 0.7f, 0.3f, 1f));
+            Text(new Rect(W / 2f - 300, H / 2f + 40, 600, 36), "[Clic]  FRAPPEZ LE CŒUR", sCenter, new Color(1f, 0.7f, 0.3f, 1f));
     }
 
     void DrawCrosshair()
@@ -364,7 +364,7 @@ public class HUD : MonoBehaviour
             { "Ctrl ou C", "S'accroupir, glisser en courant" },
             { "Clic gauche", "Attaquer (combo de 3)" },
             { "Clic droit", "Bloquer. Juste avant l'impact : PARADE" },
-            { "E / Clic sur le cœur", "Frappe purificatrice" },
+            { "Clic près du cœur", "Briser le cœur (phase suivante)" },
             { "R", "Soin (3 fioles)" },
             { "Échap", "Pause et réglages" },
         };

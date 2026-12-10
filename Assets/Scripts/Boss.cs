@@ -349,6 +349,9 @@ public class Boss : MonoBehaviour
         core.MoveTo(transform, exposedLocal, 0.6f, false);
     }
 
+    /// <summary>The weak point can be struck: it sits in place (not flying) and the boss is not mid phase change.</summary>
+    public bool CoreOpen => core && core.Targetable && (mode == Mode.Idle || mode == Mode.Attack || mode == Mode.Stagger);
+
     public void OnExecutionStart()
     {
         frozen = true;

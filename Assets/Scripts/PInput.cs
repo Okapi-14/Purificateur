@@ -8,7 +8,7 @@ using UnityEngine;
 public static class PInput
 {
     public static Vector2 move, look;
-    public static bool jumpDown, dashDown, crouchHeld, crouchDown, attackDown, blockDown, blockHeld, healDown, execDown;
+    public static bool jumpDown, dashDown, crouchHeld, crouchDown, attackDown, blockDown, blockHeld, healDown;
 
     /// <summary>When set, real input is ignored and this callback fills the fields instead.</summary>
     public static System.Action botFill;
@@ -16,7 +16,7 @@ public static class PInput
     public static void Clear()
     {
         move = look = Vector2.zero;
-        jumpDown = dashDown = crouchHeld = crouchDown = attackDown = blockDown = blockHeld = healDown = execDown = false;
+        jumpDown = dashDown = crouchHeld = crouchDown = attackDown = blockDown = blockHeld = healDown = false;
     }
 
     public static void Poll()
@@ -44,6 +44,5 @@ public static class PInput
         blockDown = Input.GetMouseButtonDown(1);
         blockHeld = Input.GetMouseButton(1);
         healDown = Input.GetKeyDown(KeyCode.R);
-        execDown = Input.GetKeyDown(KeyCode.E) || Input.GetKeyDown(KeyCode.F);
     }
 }

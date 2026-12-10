@@ -18,7 +18,7 @@ public class DebugShots : MonoBehaviour
     Camera debugCam;
 
     Vector2 botMove, botLook;
-    bool pJump, pDash, pCrouchDown, pAttack, pBlock, pExec, crouchHeld, blockHeld;
+    bool pJump, pDash, pCrouchDown, pAttack, pBlock, crouchHeld, blockHeld;
 
     IEnumerator Start()
     {
@@ -155,7 +155,7 @@ public class DebugShots : MonoBehaviour
             boss.ForceStagger();
             yield return W(1.2f);
             Vector3 corePos = boss.core.transform.position;
-            Vector3 stand = boss.transform.position + boss.transform.forward * 8.5f;
+            Vector3 stand = boss.transform.position + boss.transform.forward * 6.3f;
             gm.player.Teleport(stand, boss.transform.eulerAngles.y + 180f);
             yield return null;
             LookAt(corePos);
@@ -164,11 +164,14 @@ public class DebugShots : MonoBehaviour
             yield return W(0.1f);
             yield return Shot("31_phase" + ph + "_staggered_player_view");
             Log("Phase " + ph + ": core targetable=" + gm.playerCombat.CoreTargetable + " dist=" + Vector3.Distance(gm.player.cameraHolder.position, boss.core.transform.position).ToString("0.0"));
-            pExec = true;
+            Vector3 before = gm.player.transform.position;
+            pAttack = true;
             yield return W(0.25f);
-            yield return Shot("32_phase" + ph + "_execution");
-            yield return W(4f);
-            Log("After execution: phase=" + boss.phase + " mode=" + boss.mode);
+            yield return Shot("32_phase" + ph + "_core_strike");
+            yield return W(0.9f);
+            Log("Core strike knockback: " + Vector3.Distance(Flat(before), Flat(gm.player.transform.position)).ToString("0.0") + " m, core open during transition=" + boss.CoreOpen);
+            yield return W(3.1f);
+            Log("After core strike: phase=" + boss.phase + " mode=" + boss.mode);
             if (ph < 3) { boss.mode = Boss.Mode.Idle; }
         }
         yield return W(2f);
@@ -271,7 +274,6 @@ public class DebugShots : MonoBehaviour
         PInput.attackDown = pAttack; pAttack = false;
         PInput.blockDown = pBlock; pBlock = false;
         PInput.blockHeld = blockHeld;
-        PInput.execDown = pExec; pExec = false;
     }
 
     void LookAt(Vector3 p)
@@ -295,6 +297,8 @@ public class DebugShots : MonoBehaviour
         yield return null;
         yield return null;
     }
+
+    static Vector3 Flat(Vector3 v) { return new Vector3(v.x, 0f, v.z); }
 
     static IEnumerator W(float s)
     {
