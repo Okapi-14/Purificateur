@@ -38,7 +38,6 @@ public class GameManager : MonoBehaviour
 
     float hitstopUntil, slowUntil, slowScale = 1f;
     float stateTime;
-    AudioSource ambience;
 
     public bool Playing => state == GameState.Playing;
 
@@ -51,13 +50,6 @@ public class GameManager : MonoBehaviour
         LoadSettings();
         SoundBank.Init();
         if (titleSeen) state = GameState.Playing;
-
-        ambience = gameObject.AddComponent<AudioSource>();
-        ambience.clip = SoundBank.Get("ambience");
-        ambience.loop = true;
-        ambience.volume = 0.35f;
-        ambience.spatialBlend = 0f;
-        ambience.Play();
 
         if (System.Environment.CommandLine.Contains("-shots"))
             gameObject.AddComponent<DebugShots>();
