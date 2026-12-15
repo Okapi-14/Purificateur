@@ -117,17 +117,20 @@ public class DebugShots : MonoBehaviour
             Boss.Atk lastSeen = Boss.Atk.None;
             float nextTap = 0f;
             bool shotDone = false;
+            int frames = 0; float worst = 0f;
             for (float t = 0f; t < 25f; t += Time.deltaTime)
             {
                 gm.playerCombat.health = gm.playerCombat.maxHealth;
                 if (boss.atk != Boss.Atk.None && boss.atk != lastSeen) { modes += boss.atk + " "; }
                 lastSeen = boss.atk;
                 if (t > nextTap) { pBlock = true; nextTap = t + Random.Range(0.5f, 1.2f); }
+                frames++; worst = Mathf.Max(worst, Time.unscaledDeltaTime);
                 if (t > 12f && !shotDone) { shotDone = true; yield return Shot("23_ai_fight"); }
                 yield return null;
             }
             blockHeld = false;
             boss.aiEnabled = false;
+            Log("Performance (AI fight, rain): " + (frames / 25f).ToString("0") + " fps average, worst frame " + (worst * 1000f).ToString("0") + " ms");
             Log("AI fight 25 s: attacks [" + modes + "] blocks +" + (gm.blocks - b0) + " parries +" + (gm.parries - p0) + " hits +" + (gm.hitsTaken - h0) + " posture=" + boss.posture.ToString("0") + " mode=" + boss.mode);
             while (boss.mode != Boss.Mode.Idle && boss.mode != Boss.Mode.Dormant) yield return null;
             gm.playerCombat.health = gm.playerCombat.maxHealth;

@@ -91,6 +91,10 @@ public static class ArenaBuilder
         };
         gm.boss = BossBuilder.Build(new Vector3(0f, 0f, 16f), 180f, bm);
 
+        // ------------------------------------------------------------ rainy night, Paris 1890 pack (visual only)
+        var playerCam = gm.playerCombat.cam;
+        ArenaAmbiance.Apply(envRoot, playerCam, playerCam.transform.Find("ViewModelCamera").GetComponent<Camera>());
+
         EditorSceneManager.SaveScene(scene, ScenePath);
         EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
         AssetDatabase.SaveAssets();
