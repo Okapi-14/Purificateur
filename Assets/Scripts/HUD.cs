@@ -19,6 +19,12 @@ public class HUD : MonoBehaviour
 
     readonly List<Warning> warnings = new List<Warning>();
     Texture2D texL, texR, texT, texB, texVignette, white;
+    // Ornements en fer forgé (Resources/HUD). Si absents, l'ancien HUD simple est utilisé.
+    Texture2D artVie, artBoss, artFiole, texDisc, texBarShade;
+    const float VieScale = 0.62f, BossScale = 0.78f, FioleScale = 0.75f;
+    static readonly Rect VieFill = new Rect(66, 186, 654, 26);      // zone de remplissage dans HUD_Vie (px de la texture)
+    static readonly Vector2 VieFlasks = new Vector2(160, 228);
+    static readonly Rect BossFill = new Rect(170, 140, 660, 10);    // zone de remplissage dans HUD_Boss
     GUIStyle sTitle, sBig, sMid, sSmall, sTiny, sCenter, sButton, sLabelLeft;
     float scale, W, H;
 
@@ -53,6 +59,16 @@ public class HUD : MonoBehaviour
         texR = Gradient(64, 1, (x, y) => Mathf.Pow(x, 1.6f));
         texT = Gradient(1, 64, (x, y) => Mathf.Pow(y, 1.6f));
         texB = Gradient(1, 64, (x, y) => Mathf.Pow(1f - y, 1.6f));
+        artVie = Resources.Load<Texture2D>("HUD/HUD_Vie");
+        artBoss = Resources.Load<Texture2D>("HUD/HUD_Boss");
+        artFiole = Resources.Load<Texture2D>("HUD/HUD_Fiole");
+        texDisc = Gradient(64, 64, (x, y) =>
+        {
+            float d = Mathf.Sqrt((x - 0.5f) * (x - 0.5f) + (y - 0.5f) * (y - 0.5f)) * 2f;
+            return Mathf.Clamp01((1f - d) * 6f);
+        });
+        // reflet vertical de la jauge (plus clair en haut, sombre en bas)
+        texBarShade = Gradient(1, 32, (x, y) => Mathf.Lerp(0.55f, 0f, Mathf.Abs(y - 0.72f) * 2.2f));
         texVignette = Gradient(128, 128, (x, y) =>
         {
             float dx = x - 0.5f, dy = y - 0.5f;
@@ -279,6 +295,7 @@ public class HUD : MonoBehaviour
 
     void DrawPlayerBars()
     {
+        if (artVie) { DrawPlayerBarsOrne(); return; }
         var pc = GameManager.I.playerCombat;
         float x = 48f, y = H - 78f, w = 380f, h = 16f;
         Text(new Rect(x, y - 30, 200, 26), "VITALITÉ", sTiny, new Color(1f, 1f, 1f, 0.8f));
@@ -295,8 +312,46 @@ public class HUD : MonoBehaviour
         Text(new Rect(x + pc.maxFlasks * 30f + 6f, y + 26f, 200, 26), "[R] soin", sTiny, new Color(1f, 1f, 1f, 0.6f));
     }
 
+    /// Barre de vie en haut à gauche, sertie dans la demi-fleur de lys en fer forgé.
+    void DrawPlayerBarsOrne()
+    {
+        var pc = GameManager.I.playerCombat;
+        float k = VieScale, ox = 0f, oy = 8f;
+        var f = new Rect(ox + VieFill.x * k, oy + VieFill.y * k, VieFill.width * k, VieFill.height * k);
+        float hp = Mathf.Clamp01(pc.health / pc.maxHealth), lag = Mathf.Clamp01(pc.DisplayHealth / pc.maxHealth);
+        Rect(f.x, f.y, f.width, f.height, new Color(0.05f, 0.015f, 0.015f, 0.85f));
+        Rect(f.x, f.y, f.width * lag, f.height, new Color(0.95f, 0.78f, 0.55f, 0.85f));
+        float low = 1f - hp;
+        var red = Color.Lerp(new Color(0.62f, 0.07f, 0.06f), new Color(0.85f, 0.1f, 0.06f), low > 0.6f ? 0.5f + 0.5f * Mathf.Sin(Time.time * 6f) : 0f);
+        Rect(f.x, f.y, f.width * hp, f.height, red);
+        GUI.color = new Color(1f, 0.75f, 0.6f, 0.6f);
+        GUI.DrawTexture(new Rect(f.x, f.y, f.width * hp, f.height), texBarShade);
+        GUI.color = Color.white;
+        GUI.DrawTexture(new Rect(ox, oy, artVie.width * k, artVie.height * k), artVie);
+
+        // fioles : verre orange serti de fer, éteintes quand vides
+        float fs = (artFiole ? artFiole.width : 56f) * FioleScale;
+        for (int i = 0; i < pc.maxFlasks; i++)
+        {
+            bool full = i < pc.flasks;
+            var c = new Vector2(ox + VieFlasks.x * k + i * fs * 1.05f, oy + VieFlasks.y * k);
+            float glow = full ? 0.85f + 0.15f * Mathf.Sin(Time.time * 2.5f + i) : 0f;
+            GUI.color = full ? new Color(1f, 0.55f, 0.15f, glow) : new Color(0.12f, 0.1f, 0.09f, 0.9f);
+            GUI.DrawTexture(new Rect(c.x + 6f * FioleScale, c.y + 9f * FioleScale, 44f * FioleScale, 44f * FioleScale), texDisc);
+            if (full)
+            {
+                GUI.color = new Color(1f, 0.7f, 0.3f, 0.35f * glow);
+                GUI.DrawTexture(new Rect(c.x - 6f, c.y - 3f, fs + 12f, fs + 12f), texDisc);
+            }
+            GUI.color = Color.white;
+            if (artFiole) GUI.DrawTexture(new Rect(c.x, c.y, fs, fs), artFiole);
+        }
+        Text(new Rect(ox + VieFlasks.x * k + pc.maxFlasks * fs * 1.05f + 4f, oy + VieFlasks.y * k + fs * 0.25f, 200, 26), "[R] soin", sTiny, new Color(1f, 0.9f, 0.8f, 0.55f));
+    }
+
     void DrawBoss()
     {
+        if (artBoss) { DrawBossOrne(); return; }
         var gm = GameManager.I;
         var b = gm.boss;
         if (!bossVisible || !b) return;
@@ -331,6 +386,49 @@ public class HUD : MonoBehaviour
         {
             float k = since < 0.15f ? since / 0.15f : 1f - Mathf.Clamp01((since - 1.1f) / 0.5f);
             Text(new Rect(cx - 500, H / 2f - 260, 1000, 120), "POSTURE BRISÉE", sBig, new Color(1f, 0.75f, 0.3f, k));
+        }
+        if (b.Staggered)
+            Text(new Rect(cx - 400, H / 2f + 80, 800, 34), "Le cœur est exposé : frappez-le !", sSmall, new Color(1f, 0.75f, 0.35f, 0.7f + 0.3f * Mathf.Sin(Time.time * 8f)));
+    }
+
+    /// Barre de posture du boss sous un fronton forgé (fleur de lys et rinceaux).
+    void DrawBossOrne()
+    {
+        var b = GameManager.I.boss;
+        if (!bossVisible || !b) return;
+        float a = Mathf.Clamp01((Time.unscaledTime - bossShownAt) / 0.8f);
+        float k = BossScale, w = artBoss.width * k, ox = W / 2f - w / 2f, oy = 4f;
+        var f = new Rect(ox + BossFill.x * k, oy + BossFill.y * k, BossFill.width * k, BossFill.height * k);
+        float cx = W / 2f;
+
+        Rect(f.x, f.y, f.width, f.height, new Color(0.04f, 0.035f, 0.03f, 0.8f * a));
+        float r = b.PostureRatio;
+        Color pc = r < 0.5f ? Color.Lerp(new Color(1f, 0.85f, 0.4f), new Color(1f, 0.55f, 0.15f), r * 2f)
+                            : Color.Lerp(new Color(1f, 0.55f, 0.15f), new Color(1f, 0.15f, 0.08f), (r - 0.5f) * 2f);
+        if (b.Staggered) pc = Color.Lerp(new Color(1f, 0.85f, 0.3f), Color.white, 0.5f + 0.5f * Mathf.Sin(Time.time * 18f));
+        pc.a = a;
+        float fw = f.width * r;
+        Rect(cx - fw / 2f, f.y, fw, f.height, pc);
+        GUI.color = new Color(1f, 1f, 1f, 0.5f * a);
+        GUI.DrawTexture(new Rect(cx - fw / 2f, f.y, fw, f.height), texBarShade);
+        GUI.color = new Color(1f, 1f, 1f, a);
+        GUI.DrawTexture(new Rect(ox, oy, w, artBoss.height * k), artBoss);
+
+        float ny = f.yMax + 10f;
+        Text(new Rect(cx - 300, ny, 600, 34), b.bossName.ToUpperInvariant(), sCenter, new Color(0.95f, 0.85f, 0.7f, a));
+        for (int i = 0; i < 3; i++)
+        {
+            bool alive = i >= b.phase - 1;
+            Vector2 p = new Vector2(cx - 26f + i * 26f, ny + 44f);
+            Diamond(p, 14f, new Color(0f, 0f, 0f, a * 0.6f));
+            Diamond(p, 10f, alive ? new Color(1f, 0.55f, 0.15f, a) : new Color(0.3f, 0.25f, 0.22f, a * 0.8f));
+        }
+
+        float since = Time.unscaledTime - breakTextT;
+        if (since < 1.6f)
+        {
+            float kk = since < 0.15f ? since / 0.15f : 1f - Mathf.Clamp01((since - 1.1f) / 0.5f);
+            Text(new Rect(cx - 500, H / 2f - 260, 1000, 120), "POSTURE BRISÉE", sBig, new Color(1f, 0.75f, 0.3f, kk));
         }
         if (b.Staggered)
             Text(new Rect(cx - 400, H / 2f + 80, 800, 34), "Le cœur est exposé : frappez-le !", sSmall, new Color(1f, 0.75f, 0.35f, 0.7f + 0.3f * Mathf.Sin(Time.time * 8f)));
