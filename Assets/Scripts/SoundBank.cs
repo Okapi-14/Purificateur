@@ -46,6 +46,7 @@ public static class SoundBank
 
     public static AudioClip Get(string name)
     {
+        var o = SoundOverrides.Pick(name); if (o) return o;
         if (clips == null) Generate();
         clips.TryGetValue(name, out var c);
         return c;

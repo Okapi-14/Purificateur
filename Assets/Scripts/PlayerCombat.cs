@@ -290,7 +290,7 @@ public class PlayerCombat : MonoBehaviour
         gm.boss.OnBlocked();
         Vector3 p = SparkPoint(a.source);
         gm.fx.Sparks(p, (a.source - p), 18, 8f, true, 0.05f);
-        SoundBank.Play2D("block", 1f, Random.Range(0.95f, 1.05f));
+        SoundBank.Play2D("block", 0.7f, Random.Range(0.95f, 1.05f));
         gm.Hitstop(0.05f);
         camFX.Kick(new Vector3(-2f, 0f, 0f));
         camFX.Shake(0.25f);
