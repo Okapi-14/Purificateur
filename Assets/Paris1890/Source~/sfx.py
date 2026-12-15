@@ -85,18 +85,29 @@ def mix(*parts):
         o = int(off * SR); y[o:o + len(s)] += s * g
     return y
 
+def cluster(rng, base, dur, t60, ratios=(0.75, 1.0, 1.25, 1.55, 1.8), amps=(0.5, 1.0, 0.9, 0.7, 0.45)):
+    """Grappe de partiels serrés entre ~2 et 5 kHz (mesurée sur la référence) : cling « plein » plutôt que cristallin."""
+    tt = t(dur); y = np.zeros_like(tt)
+    for k, (r_, a) in enumerate(zip(ratios, amps)):
+        f = base * r_ * (1 + rng.uniform(-0.006, 0.006))
+        env = np.exp(-6.9 * tt / (t60 * (1.15 - 0.1 * k)))
+        ph = rng.uniform(0, 2 * np.pi); df = f * rng.uniform(0.002, 0.005)
+        y += a * env * (np.sin(2 * np.pi * f * tt + ph) + 0.6 * np.sin(2 * np.pi * (f + df) * tt + ph + 1.3))
+    return y
+
 # ------------------------------------------------------------------ sons
 def parry(seed):
-    """Parade parfaite : CLING clair, très brillant, long scintillement, coup sourd dessous."""
+    """Parade parfaite : CLING plein centré 2,5-4,7 kHz, corps grave, scintillement ~1 s, coup sourd."""
     r = np.random.default_rng(seed)
-    f0 = r.uniform(1150, 1450)
-    y = mix((0, click(r, 0.004, 3000, 18000), 2.2),
-            (0.0005, blade(r, f0, 1.8, 1.6, 1.05), 1.0),
-            (0.0005, blade(r, f0 * r.uniform(1.48, 1.55), 1.2, 0.9, 0.9), 0.55),
-            (0, shing(r, 0.09, 12000, 4000), 0.9),
-            (0, thump(160, 55, 0.18, 2.0), 0.9))
-    y = hp(y, 40, 2)
-    return master(reverb(r, y, 1.6, 0.35), 4.0)
+    b = r.uniform(2450, 2750)
+    y = mix((0, click(r, 0.004, 2500, 12000), 1.8),
+            (0.0005, cluster(r, b, 1.6, 1.1), 1.0),
+            (0.0005, blade(r, b * 0.5, 1.2, 0.7, 0.6, False), 0.35),
+            (0, shing(r, 0.07, 9000, 3000), 0.6),
+            (0, thump(340, 180, 0.12, 2.0), 0.7),
+            (0, thump(140, 55, 0.18, 2.0), 0.8))
+    y = lp(hp(y, 40, 2), 9500, 2)
+    return master(reverb(r, y, 1.4, 0.32), 4.5)
 
 def block(seed):
     """Blocage simple : CLANK plus grave et étouffé, court."""
@@ -116,7 +127,7 @@ def swordhit(seed):
     crunch = bp(r.standard_normal(int(0.12 * SR)), 300, 5000, 2) * np.exp(-np.linspace(0, 10, int(0.12 * SR)))
     y = mix((0, click(r, 0.006, 2000, 14000), 1.8),
             (0, crunch, 1.3),
-            (0.002, blade(r, f0, 0.5, 0.28, 0.85), 0.7),
+            (0.002, cluster(r, r.uniform(1800, 2100), 0.5, 0.3), 0.6),
             (0, thump(110, 45, 0.15, 3.0), 1.0))
     return master(reverb(r, y, 0.8, 0.22), 6.0)
 
@@ -124,8 +135,8 @@ def posture_break(seed):
     """Posture du boss brisée : énorme CLING + grave métallique + boom + longue queue."""
     r = np.random.default_rng(seed)
     y = mix((0, click(r, 0.005, 2500, 18000), 2.5),
-            (0, blade(r, 1300, 3.0, 2.6, 1.1), 1.0),
-            (0, blade(r, 1960, 2.2, 1.6, 0.9), 0.6),
+            (0, cluster(r, 2600, 3.0, 2.2), 1.0),
+            (0, cluster(r, 1950, 2.4, 1.6), 0.5),
             (0, blade(r, 410, 3.0, 2.4, 0.8), 0.9),
             (0, shing(r, 0.25, 14000, 2500), 1.0),
             (0, thump(120, 32, 0.6, 3.0), 1.6),
