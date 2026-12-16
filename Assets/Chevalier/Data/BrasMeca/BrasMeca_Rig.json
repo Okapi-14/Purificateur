@@ -1,0 +1,346 @@
+{
+ "bones": [
+  {
+   "name": "BrasMeca",
+   "parent": null,
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Main",
+   "parent": "BrasMeca",
+   "pos": [
+    0.0,
+    0.0,
+    0.3
+   ],
+   "rot": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Doigt0_0",
+   "parent": "Main",
+   "pos": [
+    0.0,
+    0.031,
+    0.3952
+   ],
+   "rot": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Doigt0_1",
+   "parent": "Doigt0_0",
+   "pos": [
+    0.0,
+    0.031,
+    0.4552
+   ],
+   "rot": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Doigt0_2",
+   "parent": "Doigt0_1",
+   "pos": [
+    0.0,
+    0.031,
+    0.49319999999999997
+   ],
+   "rot": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Doigt1_0",
+   "parent": "Main",
+   "pos": [
+    0.0,
+    0.0105,
+    0.3992
+   ],
+   "rot": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Doigt1_1",
+   "parent": "Doigt1_0",
+   "pos": [
+    0.0,
+    0.0105,
+    0.4652
+   ],
+   "rot": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Doigt1_2",
+   "parent": "Doigt1_1",
+   "pos": [
+    0.0,
+    0.0105,
+    0.5052
+   ],
+   "rot": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Doigt2_0",
+   "parent": "Main",
+   "pos": [
+    0.0,
+    -0.0105,
+    0.39680000000000004
+   ],
+   "rot": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Doigt2_1",
+   "parent": "Doigt2_0",
+   "pos": [
+    0.0,
+    -0.0105,
+    0.45780000000000004
+   ],
+   "rot": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Doigt2_2",
+   "parent": "Doigt2_1",
+   "pos": [
+    0.0,
+    -0.0105,
+    0.4958
+   ],
+   "rot": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Doigt3_0",
+   "parent": "Main",
+   "pos": [
+    0.0,
+    -0.03,
+    0.39280000000000004
+   ],
+   "rot": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Doigt3_1",
+   "parent": "Doigt3_0",
+   "pos": [
+    0.0,
+    -0.03,
+    0.4408
+   ],
+   "rot": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Doigt3_2",
+   "parent": "Doigt3_1",
+   "pos": [
+    0.0,
+    -0.03,
+    0.4708
+   ],
+   "rot": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Pouce_0",
+   "parent": "Main",
+   "pos": [
+    0.012000000104308128,
+    0.041999999433755875,
+    0.32199999690055847
+   ],
+   "rot": [
+    -0.39781023027466783,
+    0.17682023750123818,
+    -0.0408494254156968,
+    0.8993402929282536
+   ]
+  },
+  {
+   "name": "Pouce_1",
+   "parent": "Pouce_0",
+   "pos": [
+    0.026021750643849373,
+    0.07004350423812866,
+    0.3468385338783264
+   ],
+   "rot": [
+    -0.39781023027466783,
+    0.17682023750123818,
+    -0.0408494254156968,
+    0.8993402929282536
+   ]
+  },
+  {
+   "name": "Pouce_2",
+   "parent": "Pouce_1",
+   "pos": [
+    0.03653806447982788,
+    0.09107612818479538,
+    0.3654674291610718
+   ],
+   "rot": [
+    -0.39781023027466783,
+    0.17682023750123818,
+    -0.0408494254156968,
+    0.8993402929282536
+   ]
+  }
+ ],
+ "parts": [
+  {
+   "name": "AvantBras",
+   "bone": "BrasMeca",
+   "mesh": "Mesh_AvantBras"
+  },
+  {
+   "name": "Paume",
+   "bone": "Main",
+   "mesh": "Mesh_Paume"
+  },
+  {
+   "name": "Doigt0_0",
+   "bone": "Doigt0_0",
+   "mesh": "Mesh_Doigt0_0"
+  },
+  {
+   "name": "Doigt0_1",
+   "bone": "Doigt0_1",
+   "mesh": "Mesh_Doigt0_1"
+  },
+  {
+   "name": "Doigt0_2",
+   "bone": "Doigt0_2",
+   "mesh": "Mesh_Doigt0_2"
+  },
+  {
+   "name": "Doigt1_0",
+   "bone": "Doigt1_0",
+   "mesh": "Mesh_Doigt1_0"
+  },
+  {
+   "name": "Doigt1_1",
+   "bone": "Doigt1_1",
+   "mesh": "Mesh_Doigt1_1"
+  },
+  {
+   "name": "Doigt1_2",
+   "bone": "Doigt1_2",
+   "mesh": "Mesh_Doigt1_2"
+  },
+  {
+   "name": "Doigt2_0",
+   "bone": "Doigt2_0",
+   "mesh": "Mesh_Doigt2_0"
+  },
+  {
+   "name": "Doigt2_1",
+   "bone": "Doigt2_1",
+   "mesh": "Mesh_Doigt2_1"
+  },
+  {
+   "name": "Doigt2_2",
+   "bone": "Doigt2_2",
+   "mesh": "Mesh_Doigt2_2"
+  },
+  {
+   "name": "Doigt3_0",
+   "bone": "Doigt3_0",
+   "mesh": "Mesh_Doigt3_0"
+  },
+  {
+   "name": "Doigt3_1",
+   "bone": "Doigt3_1",
+   "mesh": "Mesh_Doigt3_1"
+  },
+  {
+   "name": "Doigt3_2",
+   "bone": "Doigt3_2",
+   "mesh": "Mesh_Doigt3_2"
+  },
+  {
+   "name": "Pouce_0",
+   "bone": "Pouce_0",
+   "mesh": "Mesh_Pouce_0"
+  },
+  {
+   "name": "Pouce_1",
+   "bone": "Pouce_1",
+   "mesh": "Mesh_Pouce_1"
+  },
+  {
+   "name": "Pouce_2",
+   "bone": "Pouce_2",
+   "mesh": "Mesh_Pouce_2"
+  }
+ ]
+}

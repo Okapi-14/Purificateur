@@ -1,0 +1,525 @@
+{
+ "bones": [
+  {
+   "name": "Racine",
+   "parent": null,
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Bassin",
+   "parent": "Racine",
+   "pos": [
+    0.0,
+    1.2999999523162842,
+    0.0
+   ],
+   "rot": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Torse",
+   "parent": "Bassin",
+   "pos": [
+    0.0,
+    1.4199999570846558,
+    0.0
+   ],
+   "rot": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Tete",
+   "parent": "Torse",
+   "pos": [
+    0.0,
+    2.0199999809265137,
+    0.0
+   ],
+   "rot": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Coeur",
+   "parent": "Torse",
+   "pos": [
+    -0.08500000089406967,
+    1.7400000095367432,
+    0.08500000089406967
+   ],
+   "rot": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Bras_R",
+   "parent": "Torse",
+   "pos": [
+    0.315,
+    1.9,
+    0.0
+   ],
+   "rot": [
+    0.7071067811865475,
+    0.0,
+    0.0,
+    0.7071067811865476
+   ]
+  },
+  {
+   "name": "AvantBras_R",
+   "parent": "Bras_R",
+   "pos": [
+    0.315,
+    1.5,
+    0.0
+   ],
+   "rot": [
+    0.7071067811865475,
+    0.0,
+    0.0,
+    0.7071067811865476
+   ]
+  },
+  {
+   "name": "Main_R",
+   "parent": "AvantBras_R",
+   "pos": [
+    0.315,
+    1.05,
+    0.0
+   ],
+   "rot": [
+    0.7071067811865475,
+    0.0,
+    0.0,
+    0.7071067811865476
+   ]
+  },
+  {
+   "name": "Cuisse_R",
+   "parent": "Bassin",
+   "pos": [
+    0.125,
+    1.22,
+    0.0
+   ],
+   "rot": [
+    0.7071067811865475,
+    0.0,
+    0.0,
+    0.7071067811865476
+   ]
+  },
+  {
+   "name": "Jambe_R",
+   "parent": "Cuisse_R",
+   "pos": [
+    0.125,
+    0.64,
+    0.0
+   ],
+   "rot": [
+    0.7071067811865475,
+    0.0,
+    0.0,
+    0.7071067811865476
+   ]
+  },
+  {
+   "name": "Pied_R",
+   "parent": "Racine",
+   "pos": [
+    0.125,
+    0.08,
+    0.0
+   ],
+   "rot": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Tassette_R",
+   "parent": "Bassin",
+   "pos": [
+    0.13,
+    1.27,
+    0.12
+   ],
+   "rot": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Bras_L",
+   "parent": "Torse",
+   "pos": [
+    -0.315,
+    1.9,
+    0.0
+   ],
+   "rot": [
+    0.7071067811865475,
+    0.0,
+    0.0,
+    0.7071067811865476
+   ]
+  },
+  {
+   "name": "AvantBras_L",
+   "parent": "Bras_L",
+   "pos": [
+    -0.315,
+    1.5,
+    0.0
+   ],
+   "rot": [
+    0.7071067811865475,
+    0.0,
+    0.0,
+    0.7071067811865476
+   ]
+  },
+  {
+   "name": "Main_L",
+   "parent": "AvantBras_L",
+   "pos": [
+    -0.315,
+    1.05,
+    0.0
+   ],
+   "rot": [
+    0.7071067811865475,
+    0.0,
+    0.0,
+    0.7071067811865476
+   ]
+  },
+  {
+   "name": "Cuisse_L",
+   "parent": "Bassin",
+   "pos": [
+    -0.125,
+    1.22,
+    0.0
+   ],
+   "rot": [
+    0.7071067811865475,
+    0.0,
+    0.0,
+    0.7071067811865476
+   ]
+  },
+  {
+   "name": "Jambe_L",
+   "parent": "Cuisse_L",
+   "pos": [
+    -0.125,
+    0.64,
+    0.0
+   ],
+   "rot": [
+    0.7071067811865475,
+    0.0,
+    0.0,
+    0.7071067811865476
+   ]
+  },
+  {
+   "name": "Pied_L",
+   "parent": "Racine",
+   "pos": [
+    -0.125,
+    0.08,
+    0.0
+   ],
+   "rot": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Tassette_L",
+   "parent": "Bassin",
+   "pos": [
+    -0.13,
+    1.27,
+    0.12
+   ],
+   "rot": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Arme",
+   "parent": "Main_R",
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Tabard_Av",
+   "parent": "Bassin",
+   "pos": [
+    0.0,
+    1.38,
+    0.175
+   ],
+   "rot": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Tabard_Ar",
+   "parent": "Bassin",
+   "pos": [
+    0.0,
+    1.38,
+    -0.17
+   ],
+   "rot": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Cage",
+   "parent": "Torse",
+   "pos": [
+    -0.08500000089406967,
+    1.7400000095367432,
+    0.17500001192092896
+   ],
+   "rot": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  }
+ ],
+ "parts": [
+  {
+   "name": "Cuirasse",
+   "bone": "Torse",
+   "mesh": "Mesh_Cuirasse"
+  },
+  {
+   "name": "Valve",
+   "bone": "Torse",
+   "mesh": "Mesh_Valve"
+  },
+  {
+   "name": "Torse_Gorgerin",
+   "bone": "Torse",
+   "mesh": "Mesh_Torse_Gorgerin"
+  },
+  {
+   "name": "Cage_0",
+   "bone": "Cage",
+   "mesh": "Mesh_Cage_0"
+  },
+  {
+   "name": "Cage_1",
+   "bone": "Cage",
+   "mesh": "Mesh_Cage_1"
+  },
+  {
+   "name": "Cage_2",
+   "bone": "Cage",
+   "mesh": "Mesh_Cage_2"
+  },
+  {
+   "name": "Cage_3",
+   "bone": "Cage",
+   "mesh": "Mesh_Cage_3"
+  },
+  {
+   "name": "Cage_Sternum",
+   "bone": "Cage",
+   "mesh": "Mesh_Cage_Sternum"
+  },
+  {
+   "name": "Coeur",
+   "bone": "Coeur",
+   "mesh": "Mesh_Coeur"
+  },
+  {
+   "name": "Casque",
+   "bone": "Tete",
+   "mesh": "Mesh_Casque"
+  },
+  {
+   "name": "Epaule_R",
+   "bone": "Bras_R",
+   "mesh": "Mesh_Epaule_R"
+  },
+  {
+   "name": "BrasArmure_R",
+   "bone": "Bras_R",
+   "mesh": "Mesh_BrasArmure_R"
+  },
+  {
+   "name": "AvantBrasArmure_R",
+   "bone": "AvantBras_R",
+   "mesh": "Mesh_AvantBrasArmure_R"
+  },
+  {
+   "name": "Epaule_L",
+   "bone": "Bras_L",
+   "mesh": "Mesh_Epaule_L"
+  },
+  {
+   "name": "BrasArmure_L",
+   "bone": "Bras_L",
+   "mesh": "Mesh_BrasArmure_L"
+  },
+  {
+   "name": "AvantBrasArmure_L",
+   "bone": "AvantBras_L",
+   "mesh": "Mesh_AvantBrasArmure_L"
+  },
+  {
+   "name": "Gantelet_L",
+   "bone": "AvantBras_L",
+   "mesh": "Mesh_Gantelet_L"
+  },
+  {
+   "name": "Epee",
+   "bone": "Arme",
+   "mesh": "Mesh_Epee"
+  },
+  {
+   "name": "Gantelet_R",
+   "bone": "Arme",
+   "mesh": "Mesh_Gantelet_R"
+  },
+  {
+   "name": "Bassin",
+   "bone": "Bassin",
+   "mesh": "Mesh_Bassin"
+  },
+  {
+   "name": "Tassette_R",
+   "bone": "Tassette_R",
+   "mesh": "Mesh_Tassette_R"
+  },
+  {
+   "name": "Tassette_L",
+   "bone": "Tassette_L",
+   "mesh": "Mesh_Tassette_L"
+  },
+  {
+   "name": "Tabard_Av",
+   "bone": "Tabard_Av",
+   "mesh": "Mesh_Tabard_Av"
+  },
+  {
+   "name": "Tabard_Ar",
+   "bone": "Tabard_Ar",
+   "mesh": "Mesh_Tabard_Ar"
+  },
+  {
+   "name": "CuisseArmure_R",
+   "bone": "Cuisse_R",
+   "mesh": "Mesh_CuisseArmure_R"
+  },
+  {
+   "name": "JambeArmure_R",
+   "bone": "Jambe_R",
+   "mesh": "Mesh_JambeArmure_R"
+  },
+  {
+   "name": "Soleret_R",
+   "bone": "Pied_R",
+   "mesh": "Mesh_Soleret_R"
+  },
+  {
+   "name": "CuisseArmure_L",
+   "bone": "Cuisse_L",
+   "mesh": "Mesh_CuisseArmure_L"
+  },
+  {
+   "name": "JambeArmure_L",
+   "bone": "Jambe_L",
+   "mesh": "Mesh_JambeArmure_L"
+  },
+  {
+   "name": "Soleret_L",
+   "bone": "Pied_L",
+   "mesh": "Mesh_Soleret_L"
+  }
+ ],
+ "sockets": {
+  "valve": [
+   0.0,
+   1.7200000286102295,
+   -0.20499999821186066
+  ],
+  "gorge": [
+   0.0,
+   1.975000023841858,
+   0.125
+  ],
+  "coeur": [
+   -0.08500000089406967,
+   1.7400000095367432,
+   0.08500000089406967
+  ]
+ },
+ "lengths": {
+  "bras": 0.4,
+  "avantbras": 0.45,
+  "cuisse": 0.58,
+  "jambe": 0.56,
+  "cheville": 0.08
+ }
+}

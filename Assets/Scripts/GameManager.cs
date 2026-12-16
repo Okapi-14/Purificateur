@@ -15,7 +15,7 @@ public class GameManager : MonoBehaviour
     [Header("References")]
     public PlayerMotor player;
     public PlayerCombat playerCombat;
-    public Boss boss;
+    public BossBase boss;
     public HUD hud;
     public FXManager fx;
     public Transform playerSpawn;
@@ -52,7 +52,10 @@ public class GameManager : MonoBehaviour
         if (titleSeen) state = GameState.Playing;
 
         if (System.Environment.CommandLine.Contains("-shots"))
-            gameObject.AddComponent<DebugShots>();
+        {
+            if (boss is Boss) gameObject.AddComponent<DebugShots>();
+            else gameObject.AddComponent<KnightShots>();
+        }
     }
 
     void Update()
