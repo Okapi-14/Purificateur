@@ -1,0 +1,18 @@
+Réveil : mode=Intro
+Attaque Slash : dégâts au joueur 0, mode=Idle
+Attaque Combo : dégâts au joueur 0, mode=Idle
+Attaque Thrust : dégâts au joueur 0, mode=Idle
+Attaque Leap : dégâts au joueur 32, mode=Idle
+Attaque Kick : dégâts au joueur 0, mode=Idle
+Parade : parades 0 -> 1, posture=20
+IA 22 s : attaques [Combo Slash Slash Combo Slash Slash ] blocages +10 parades +0 coups +0 | 36 i/s
+Phase 1 : point faible visable=True
+Après le coup : phase=2 mode=Idle
+Phase 2 : point faible visable=True
+Après le coup : phase=3 mode=Idle
+Attaque Nova : dégâts au joueur 0, mode=Idle
+Attaque Grab : dégâts au joueur 34, mode=Idle
+Attaque Wave : dégâts au joueur 24, mode=Idle
+Phase 3 : cœur visable=True coup de grâce à mains nues=True
+Fin du coup de grâce : boss mode=Dead joueur=Execute
+État final : Victory
