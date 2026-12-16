@@ -22,6 +22,10 @@ public static class ArenaAmbiance
 
     static Transform root;
 
+    // Background buildings: the arena lights skip this layer, so they never add forward passes on 1.5 M facade triangles.
+    public const int CityLayer = 9;
+    const int ArenaLightMask = ~(1 << CityLayer);
+
     public static readonly Color Fog = new Color(0.075f, 0.09f, 0.12f);
 
     public static void Apply(Transform envRoot, Camera playerCam, Camera viewModelCam)
@@ -38,9 +42,17 @@ public static class ArenaAmbiance
         StreetProps();
         LampHalos(envRoot);
         LightShafts();
+        ArenaLighting();
         Rain();
         Reflections();
         PostProcess(playerCam, viewModelCam);
+
+        // Every local light inside the enclosure ignores the background buildings (forward add passes).
+        foreach (var l in Object.FindObjectsByType<Light>(FindObjectsInactive.Include))
+        {
+            var p = l.transform.position;
+            if (l.type != LightType.Directional && Mathf.Abs(p.x) < 47f && Mathf.Abs(p.z) < 47f) l.cullingMask &= ArenaLightMask;
+        }
     }
 
     // ================================================================ sky, fog, moon
@@ -48,8 +60,8 @@ public static class ArenaAmbiance
     static void Atmosphere(Camera cam)
     {
         RenderSettings.ambientMode = AmbientMode.Trilight;
-        RenderSettings.ambientSkyColor = new Color(0.27f, 0.32f, 0.44f);
-        RenderSettings.ambientEquatorColor = new Color(0.16f, 0.18f, 0.22f);
+        RenderSettings.ambientSkyColor = new Color(0.33f, 0.38f, 0.5f);
+        RenderSettings.ambientEquatorColor = new Color(0.2f, 0.22f, 0.27f);
         RenderSettings.ambientGroundColor = new Color(0.05f, 0.05f, 0.06f);
         RenderSettings.fog = true;
         RenderSettings.fogMode = FogMode.Exponential;
@@ -149,6 +161,7 @@ public static class ArenaAmbiance
                 foreach (var c in f.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(c);
                 foreach (var t in f.GetComponentsInChildren<Transform>(true)) GameObjectUtility.SetStaticEditorFlags(t.gameObject, 0);
                 foreach (var r in f.GetComponentsInChildren<MeshRenderer>(true)) r.shadowCastingMode = ShadowCastingMode.Off;
+                foreach (var t in f.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = CityLayer;
             }
         }
         foreach (var m in new[] { "M_PierreMouille", "M_Zinc", "M_Menuiserie", "M_Verre", "M_VerreLumiere", "M_Fonte", "M_PavesMouille", "M_Laiton" })
@@ -259,7 +272,7 @@ public static class ArenaAmbiance
             h.transform.position = l.transform.position;
             h.transform.localScale = Vector3.one * 1.3f / Mathf.Max(0.01f, l.transform.lossyScale.x);
             l.intensity = 1.8f;
-            l.shadows = LightShadows.Soft;
+            l.shadows = LightShadows.None; // shadows kept for the main spots only (fps)
             l.shadowNearPlane = 0.4f;
         }
         // Candles too, smaller.
@@ -275,6 +288,61 @@ public static class ArenaAmbiance
     }
 
     // ================================================================ back-light shafts
+
+    // ================================================================ readable lighting of the fight area
+
+    /// Gas lamps along the alleys and around the fight zone + warm spots high on the facades,
+    /// so the boss telegraphs stay readable everywhere while keeping the rainy-night contrast.
+    static void ArenaLighting()
+    {
+        var g = Group("Eclairage_Arene");
+        // Alleys (with colliders, out of the lanes) and around the fight zone (no colliders: never blocks a dodge).
+        Vector3[] alley = { new Vector3(-6f, 0f, -21f), new Vector3(6f, 0f, -21f), new Vector3(-18f, 0f, -12.8f), new Vector3(18f, 0f, -12.8f),
+                            new Vector3(-31f, 0f, -12.8f), new Vector3(31f, 0f, -12.8f), new Vector3(-6f, 0f, -33f), new Vector3(6f, 0f, -33f) };
+        Vector3[] ring = { new Vector3(-13f, 0f, 24f), new Vector3(13f, 0f, 24f), new Vector3(-21f, 0f, -3f), new Vector3(21f, 0f, -2.5f),
+                           new Vector3(-5f, 0f, 29.5f), new Vector3(5f, 0f, 29.5f) };
+        int placed = 0;
+        foreach (var p in alley) if (Lamp(p, g, true)) placed++;
+        foreach (var p in ring) if (Lamp(p, g, false)) placed++;
+        Debug.Log("[Ambiance] lighting lamps placed: " + placed);
+
+        // Warm sodium-like pools (2900 K) from the facade balconies; the 3 main ones cast shadows.
+        var warm = new Color(1f, 0.72f, 0.45f);
+        Spot("Spot_Place_Sud", new Vector3(-30f, 16f, -54f), new Vector3(-4f, 0f, -30f), 40f, 4.5f, warm, true);
+        Spot("Spot_Galerie_Est", new Vector3(50f, 16f, -46f), new Vector3(14f, 0f, -16f), 38f, 4f, warm, false);
+        Spot("Spot_Mausolee", new Vector3(-54f, 18f, 12f), new Vector3(-16f, 0f, 4f), 36f, 4.5f, warm, false);
+        Spot("Spot_Arene_Boss", new Vector3(48f, 20f, 34f), new Vector3(6f, 0f, 12f), 42f, 5f, warm, true);
+        // Cold fills from above (moonlight through the clouds), no shadows.
+        var cold = new Color(0.6f, 0.72f, 1f);
+        Spot("Remplissage_Froid_Centre", new Vector3(0f, 32f, -6f), new Vector3(0f, 0f, 8f), 75f, 1.6f, cold, false);
+        Spot("Remplissage_Froid_Ouest", new Vector3(-26f, 30f, -30f), new Vector3(-12f, 0f, -14f), 70f, 1.3f, cold, false);
+    }
+
+    static bool Lamp(Vector3 p, Transform g, bool colliders)
+    {
+        var l = TryPlace(P + "Reverbere_Gaz", p, 0f, g, 0.5f);
+        if (!l) return false;
+        if (!colliders) foreach (var c in l.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(c);
+        foreach (var lt in l.GetComponentsInChildren<Light>(true)) { lt.intensity = 2.3f; lt.range = 13f; lt.shadows = LightShadows.None; lt.cullingMask = ArenaLightMask; }
+        return true;
+    }
+
+    static void Spot(string name, Vector3 from, Vector3 to, float angle, float intensity, Color c, bool shadows)
+    {
+        var s = new GameObject(name).AddComponent<Light>();
+        s.transform.SetParent(root, false);
+        s.type = LightType.Spot;
+        s.color = c;
+        s.spotAngle = angle;
+        s.innerSpotAngle = angle * 0.55f;
+        s.intensity = intensity;
+        s.range = Vector3.Distance(from, to) * 1.5f;
+        s.shadows = shadows ? LightShadows.Soft : LightShadows.None;
+        s.renderMode = shadows ? LightRenderMode.ForcePixel : LightRenderMode.Auto;
+        s.cullingMask = ArenaLightMask;
+        s.transform.position = from;
+        s.transform.rotation = Quaternion.LookRotation(to - from);
+    }
 
     static void LightShafts()
     {
@@ -387,7 +455,7 @@ public static class ArenaAmbiance
         var grading = Add<ColorGrading>(profile);
         grading.gradingMode.Override(GradingMode.HighDefinitionRange);
         grading.tonemapper.Override(Tonemapper.ACES);
-        grading.postExposure.Override(1.7f);
+        grading.postExposure.Override(1.95f);
         grading.saturation.Override(-14f);
         grading.contrast.Override(12f);
         grading.temperature.Override(-6f);

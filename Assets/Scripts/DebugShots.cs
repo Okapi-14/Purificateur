@@ -113,6 +113,7 @@ public class DebugShots : MonoBehaviour
             int b0 = gm.blocks, p0 = gm.parries, h0 = gm.hitsTaken;
             boss.aiEnabled = true;
             blockHeld = true;
+            gm.hud.ShowBoss(); // the bot skips the intro roar that normally shows the boss bar
             string modes = "";
             Boss.Atk lastSeen = Boss.Atk.None;
             float nextTap = 0f;
