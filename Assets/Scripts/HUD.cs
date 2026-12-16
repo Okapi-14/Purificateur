@@ -270,9 +270,10 @@ public class HUD : MonoBehaviour
         float a = targetable ? 1f : (gm.boss.Staggered ? 0.85f : 0.4f);
         float size = targetable ? 26f : 16f;
         Diamond(p, size + 6f, new Color(0f, 0f, 0f, a * 0.5f));
-        Diamond(p, size * pulse, new Color(1f, 0.55f, 0.15f, a));
+        Color cc = gm.boss.CoreColor;
+        Diamond(p, size * pulse, new Color(cc.r, cc.g, cc.b, a));
         if (targetable)
-            Text(new Rect(W / 2f - 300, H / 2f + 40, 600, 36), "[Clic]  FRAPPEZ LE CŒUR", sCenter, new Color(1f, 0.7f, 0.3f, 1f));
+            Text(new Rect(W / 2f - 300, H / 2f + 40, 600, 36), gm.boss.CoreActionText, sCenter, Color.Lerp(gm.boss.CoreColor, Color.white, 0.25f));
     }
 
     void DrawCrosshair()
@@ -365,7 +366,8 @@ public class HUD : MonoBehaviour
             bool alive = i >= b.phase - 1;
             Vector2 p = new Vector2(cx + 200f + i * 26f, 34f);
             Diamond(p, 16f, new Color(0f, 0f, 0f, a * 0.6f));
-            Diamond(p, 12f, alive ? new Color(1f, 0.55f, 0.15f, a) : new Color(0.3f, 0.25f, 0.22f, a * 0.8f));
+            Color cc = b.CoreColor;
+            Diamond(p, 12f, alive ? new Color(cc.r, cc.g, cc.b, a) : new Color(0.3f, 0.25f, 0.22f, a * 0.8f));
         }
 
         // Posture bar fills from the center outward, like a stress gauge.
@@ -451,7 +453,7 @@ public class HUD : MonoBehaviour
     {
         Dim(0.78f);
         Text(new Rect(0, 120, W, 140), "PURIFICATEUR", sTitle, new Color(1f, 0.9f, 0.8f));
-        Text(new Rect(0, 240, W, 50), "Prototype  —  Le Colosse", sMid, new Color(1f, 0.6f, 0.25f));
+        Text(new Rect(0, 240, W, 50), GameManager.I.boss ? GameManager.I.boss.TitleLine : "Prototype", sMid, new Color(1f, 0.6f, 0.25f));
 
         string[,] rows =
         {
@@ -528,7 +530,7 @@ public class HUD : MonoBehaviour
         float t = Mathf.Clamp01((Time.unscaledTime - deadShownAt()) / 1.2f);
         Rect(0, 0, W, H, new Color(0.15f, 0f, 0f, 0.55f * t));
         Text(new Rect(0, 330, W, 140), "MORT", sTitle, new Color(0.85f, 0.1f, 0.08f, t));
-        Text(new Rect(0, 470, W, 50), "Le Colosse veille toujours.", sMid, new Color(1f, 0.85f, 0.8f, t));
+        Text(new Rect(0, 470, W, 50), gm.boss ? gm.boss.DeathLine : "", sMid, new Color(1f, 0.85f, 0.8f, t));
         Text(new Rect(0, 540, W, 40), "Morts : " + GameManager.deaths, sSmall, new Color(1f, 1f, 1f, 0.7f * t));
         if (t >= 1f) Text(new Rect(0, 640, W, 50), "Cliquez pour réessayer", sMid, new Color(1f, 1f, 1f, 0.6f + 0.4f * Mathf.Sin(Time.unscaledTime * 3f)));
     }
@@ -544,7 +546,7 @@ public class HUD : MonoBehaviour
     {
         var gm = GameManager.I;
         Dim(0.65f);
-        Text(new Rect(0, 220, W, 140), "COLOSSE PURIFIÉ", sTitle, new Color(1f, 0.75f, 0.35f));
+        Text(new Rect(0, 220, W, 140), gm.boss ? gm.boss.VictoryTitle : "VICTOIRE", sTitle, new Color(1f, 0.75f, 0.35f));
         int m = Mathf.FloorToInt(gm.runTime / 60f), s = Mathf.FloorToInt(gm.runTime % 60f);
         string stats = "Temps : " + m + " min " + s.ToString("00") + " s\n"
                      + "Parades : " + gm.parries + "     Blocages : " + gm.blocks + "\n"

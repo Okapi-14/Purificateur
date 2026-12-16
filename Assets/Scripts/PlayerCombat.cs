@@ -23,6 +23,8 @@ public class PlayerCombat : MonoBehaviour
     public CameraFX camFX;
     public Camera cam;
     public SwordViewModel sword;
+    [Tooltip("Coup de grâce à mains nues (boss Chevalier, phase 3). Optionnel.")]
+    public HeartFinisher heartFinisher;
 
     [Header("Health")]
     public float maxHealth = 100f;
@@ -141,7 +143,12 @@ public class PlayerCombat : MonoBehaviour
         Vector3 origin = cam.transform.position;
         Vector3 fwd = cam.transform.forward;
         // The weak point takes priority: a sword blow that reaches it destroys it.
-        if (CoreInReach()) { StartCoroutine(CoreStrike()); return; }
+        if (CoreInReach())
+        {
+            if (gm.boss.HandFinisherNow && heartFinisher) StartCoroutine(heartFinisher.Run());
+            else StartCoroutine(CoreStrike());
+            return;
+        }
         Vector3 c = origin + fwd * (swordRange * 0.6f);
         var cols = Physics.OverlapSphere(c, swordRange * 0.45f, ~((1 << 2) | (1 << 8)), QueryTriggerInteraction.Collide);
         foreach (var col in cols)
@@ -200,7 +207,7 @@ public class PlayerCombat : MonoBehaviour
         gm.Hitstop(0.16f);
         camFX.Shake(0.9f);
         camFX.Kick(new Vector3(-6f, 0f, 0f));
-        gm.hud.Flash(new Color(1f, 0.55f, 0.15f), 0.6f);
+        gm.hud.Flash(boss.CoreColor, 0.6f);
         gm.fx.CoreShatter(corePos);
         yield return new WaitForSecondsRealtime(0.18f);
 
@@ -219,6 +226,8 @@ public class PlayerCombat : MonoBehaviour
         invulnUntil = Time.time + 1.6f;
         cstate = CState.Idle;
     }
+
+    public void SetInvulnerable(float seconds) { invulnUntil = Time.time + seconds; }
 
     void StartHeal()
     {

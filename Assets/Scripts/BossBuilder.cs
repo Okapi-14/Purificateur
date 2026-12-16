@@ -24,6 +24,7 @@ public static class BossBuilder
         root.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
         root.layer = BossLayer;
         var boss = root.AddComponent<Boss>();
+        boss.bossName = "LE COLOSSE";
         bossRef = boss;
         var solids = new List<Collider>();
 

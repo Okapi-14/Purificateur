@@ -31,7 +31,7 @@ public struct BPose
 /// Three phases: the weak point (core) moves from the back, to under the belly, to the top of the head.
 /// Breaking posture (parries) makes it collapse and exposes the core in front of its chest.
 /// </summary>
-public class Boss : MonoBehaviour
+public class Boss : BossBase
 {
     [Header("Rig")]
     public Transform hips, torso, head;
@@ -43,15 +43,12 @@ public class Boss : MonoBehaviour
     public float ankleHeight = 0.5f;
 
     [Header("Weak point")]
-    public WeakPoint core;
     public Transform socketBack, socketBelly, socketHead;
     public Vector3 exposedLocal = new Vector3(0f, 2.2f, 4.3f);
     public GameObject[] phase2Objects, phase3Objects;
     public Light[] eyeLights;
 
     [Header("Tuning")]
-    public string bossName = "LE COLOSSE";
-    public float maxPosture = 100f;
     public float postureDecay = 7f;
     public float postureDecayDelay = 2.5f;
     public float staggerDuration = 5.5f;
@@ -65,14 +62,12 @@ public class Boss : MonoBehaviour
     public enum Atk { None, Sweep, Slam, Combo, Backhand, Stomp, HighSwipe, Charge, Backstep }
 
     [Header("Debug")]
-    public bool aiEnabled = true;
     public Mode mode = Mode.Dormant;
     public Atk atk = Atk.None;
-    public float posture;
-    public int phase = 1;
 
-    public bool Staggered => mode == Mode.Stagger;
-    public float PostureRatio => posture / maxPosture;
+    public override bool Staggered => mode == Mode.Stagger;
+
+    void Reset() { bossName = "LE COLOSSE"; }
 
     const int EnvMask = ~((1 << 2) | (1 << 8) | (1 << 9));
 
@@ -309,7 +304,7 @@ public class Boss : MonoBehaviour
 
     // ================================================================== external events
 
-    public void OnParried(float amount)
+    public override void OnParried(float amount)
     {
         flinch = 1f;
         Vector3 p = ClosestOnWeapon(gm.player.cameraHolder.position);
@@ -317,9 +312,9 @@ public class Boss : MonoBehaviour
         AddPosture(amount);
     }
 
-    public void OnBlocked() { AddPosture(4f); }
+    public override void OnBlocked() { AddPosture(4f); }
 
-    public void OnSwordHit(float amount)
+    public override void OnSwordHit(float amount)
     {
         if (mode == Mode.Stagger || mode == Mode.Recoil || mode == Mode.Dead) return;
         flinch = Mathf.Max(flinch, 0.3f);
@@ -350,15 +345,15 @@ public class Boss : MonoBehaviour
     }
 
     /// <summary>The weak point can be struck: it sits in place (not flying) and the boss is not mid phase change.</summary>
-    public bool CoreOpen => core && core.Targetable && (mode == Mode.Idle || mode == Mode.Attack || mode == Mode.Stagger);
+    public override bool CoreOpen => core && core.Targetable && (mode == Mode.Idle || mode == Mode.Attack || mode == Mode.Stagger);
 
-    public void OnExecutionStart()
+    public override void OnExecutionStart()
     {
         frozen = true;
         gm.hud.ClearWarnings();
     }
 
-    public void OnCoreDestroyed()
+    public override void OnCoreDestroyed()
     {
         frozen = false;
         stompOverride = false;
@@ -379,8 +374,8 @@ public class Boss : MonoBehaviour
     }
 
     // ---- debug helpers (used by the automatic screenshot tool)
-    public void ForceStagger() { posture = maxPosture; StartStagger(); }
-    public void ForcePhase(int p)
+    public override void ForceStagger() { posture = maxPosture; StartStagger(); }
+    public override void ForcePhase(int p)
     {
         phase = Mathf.Clamp(p, 1, 3);
         SetPhaseObjects();

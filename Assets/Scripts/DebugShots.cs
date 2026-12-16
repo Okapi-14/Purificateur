@@ -59,7 +59,7 @@ public class DebugShots : MonoBehaviour
         yield return Shot("04_arena_east");
 
         // ---------------------------------------------------------- boss attacks
-        var boss = gm.boss;
+        var boss = (Boss)gm.boss;
         gm.player.Teleport(new Vector3(0f, 0f, -38f), 0f);
         Boss.Atk[] atks = { Boss.Atk.Sweep, Boss.Atk.Slam, Boss.Atk.Combo, Boss.Atk.Backhand, Boss.Atk.Stomp, Boss.Atk.HighSwipe };
         float[] impacts = { 1.0f, 1.3f, 0.85f, 0.74f, 1.0f, 0.95f };
