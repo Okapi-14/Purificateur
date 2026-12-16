@@ -32,7 +32,14 @@ public class HeartFinisher : MonoBehaviour
         motor.BeginLock();
         if (sword.sword) sword.sword.gameObject.SetActive(false);
         arm.Show(true);
-        arm.curl = 0f;
+        arm.driven = true;
+        Vector3 armFrom = arm.root.position + arm.root.rotation * arm.palmOffset;
+        Vector3 armFromFwd = arm.root.forward;
+        if (!arm.showAtRest)
+        {
+            armFrom = cam.transform.position + cam.transform.TransformDirection(new Vector3(-0.3f, -0.6f, 0.1f));
+            armFromFwd = cam.transform.forward;
+        }
         if (arm.pulse) { arm.pulse.glow = 1f; arm.pulse.bpm = 70f; }
         SoundBank.Play2D("execute", 0.9f, 0.85f);
 
@@ -54,7 +61,8 @@ public class HeartFinisher : MonoBehaviour
             motor.LookToward(h, 14f, Time.unscaledDeltaTime);
             Vector3 dir = (h - cam.transform.position).normalized;
             Vector3 ready = cam.transform.position + cam.transform.TransformDirection(new Vector3(-0.16f, -0.24f, 0.32f));
-            arm.Reach(Vector3.Lerp(cam.transform.position + cam.transform.TransformDirection(new Vector3(-0.3f, -0.6f, 0.1f)), ready, k), Vector3.Slerp(cam.transform.forward, dir, k), cam.transform.up);
+            arm.Reach(Vector3.Lerp(armFrom, ready, k), Vector3.Slerp(armFromFwd, dir, k), cam.transform.up);
+            arm.curl = Mathf.Lerp(arm.restCurl, 0f, k);
             yield return null;
         }
 
@@ -76,7 +84,7 @@ public class HeartFinisher : MonoBehaviour
         gm.Hitstop(0.14f);
         motor.camFX.Shake(0.55f);
         motor.camFX.Kick(new Vector3(-3f, 2f, 3f));
-        gm.fx.Sparks(heart.position, (cam.transform.position - heart.position), 45, 9f, false, 0.03f);
+        PetalBurst.Spawn(heart.position, boss.petalMat, boss.flakeMat, boss.haloMat, 0.12f);
         gm.fx.Flash(heart.position, new Color(0.4f, 0.7f, 1f), 9f, 7f, 0.4f);
         gm.hud.Flash(new Color(0.55f, 0.8f, 1f), 0.25f);
         SoundBank.Play2D("impact", 1f, 0.75f);
@@ -111,8 +119,6 @@ public class HeartFinisher : MonoBehaviour
                 torn.SetParent(arm.palm, true);
                 boss.FinisherStage(1);
                 gm.SlowMo(0.35f, 1.1f);
-                gm.fx.Sparks(grabPoint, -grabDir, 70, 11f, false, 0.035f);
-                gm.fx.Debris(grabPoint, 10, 4f, 0.04f);
                 gm.fx.Flash(grabPoint, new Color(0.4f, 0.7f, 1f), 10f, 9f, 0.5f);
                 PetalBurst.Spawn(grabPoint, boss.petalMat, boss.flakeMat, boss.haloMat, 0.22f);
                 SoundBank.Play2D("break", 1f, 1.3f);
@@ -185,7 +191,9 @@ public class HeartFinisher : MonoBehaviour
             arm.root.rotation = holdRot;
             yield return null;
         }
-        arm.Show(false);
+        arm.driven = false;
+        if (!arm.showAtRest) arm.Show(false);
+        if (arm.pulse) { arm.pulse.glow = 0.6f; arm.pulse.bpm = 70f; }
         if (sword.sword) sword.sword.gameObject.SetActive(true);
         Vector3 back = motor.transform.position - boss.transform.position; back.y = 0f;
         motor.EndLock(back.normalized * 2f);

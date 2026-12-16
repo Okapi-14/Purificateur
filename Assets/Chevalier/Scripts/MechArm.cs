@@ -19,7 +19,17 @@ public class MechArm : MonoBehaviour
 
     public bool Visible => root && root.gameObject.activeSelf;
 
+    [Header("Repos (jeu normal)")]
+    [Tooltip("Le bras reste visible en bas à gauche de l'écran hors coup de grâce.")]
+    public bool showAtRest = true;
+    [Tooltip("Vrai pendant le coup de grâce : HeartFinisher pilote le bras.")]
+    public bool driven;
+    public Vector3 restGrab = new Vector3(-0.25f, -0.27f, 0.36f);   // centre de la prise au repos, repère caméra
+    public Vector3 restForward = new Vector3(0.3f, 0.12f, 1f);
+    [Range(0f, 1f)] public float restCurl = 0.35f;
+
     Quaternion[] fBind, tBind;
+    bool snapped;
 
     void Awake()
     {
@@ -27,7 +37,24 @@ public class MechArm : MonoBehaviour
         for (int i = 0; i < fBind.Length; i++) fBind[i] = fingers[i] ? fingers[i].localRotation : Quaternion.identity;
         tBind = new Quaternion[thumb != null ? thumb.Length : 0];
         for (int i = 0; i < tBind.Length; i++) tBind[i] = thumb[i] ? thumb[i].localRotation : Quaternion.identity;
-        Show(false);
+        Show(showAtRest);
+    }
+
+    void RestPose()
+    {
+        if (!root || !root.parent) return;
+        float t = Time.time;
+        Vector3 bob = new Vector3(Mathf.Sin(t * 1.1f) * 0.004f, Mathf.Sin(t * 2.2f) * 0.005f, 0f);
+        Quaternion q = Quaternion.LookRotation(restForward.normalized, Vector3.up);
+        Vector3 p = restGrab + bob - q * palmOffset;
+        if (!snapped) { root.localPosition = p; root.localRotation = q; snapped = true; }
+        else
+        {
+            float k = 1f - Mathf.Exp(-7f * Time.unscaledDeltaTime);
+            root.localPosition = Vector3.Lerp(root.localPosition, p, k);
+            root.localRotation = Quaternion.Slerp(root.localRotation, q, k);
+        }
+        curl = Mathf.MoveTowards(curl, restCurl, Time.unscaledDeltaTime * 2f);
     }
 
     public void Show(bool on)
@@ -46,6 +73,7 @@ public class MechArm : MonoBehaviour
     void LateUpdate()
     {
         if (!Visible) return;
+        if (!driven) RestPose();
         float tremble = Mathf.Sin(Time.unscaledTime * 53f) * 2f * curl * curl;
         if (fingers != null)
             for (int i = 0; i < fingers.Length; i++)

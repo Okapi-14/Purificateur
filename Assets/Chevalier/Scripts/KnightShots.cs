@@ -102,7 +102,7 @@ public class KnightShots : MonoBehaviour
 
         // ---------------------------------------------------------- IA libre (le bot bloque et attaque)
         boss.ForceIdle();
-        boss.aiEnabled = true;
+        boss.ResumeAI();
         float aiStart = Time.realtimeSinceStartup; int frames = 0; string seen = ""; KnightBoss.Atk last = KnightBoss.Atk.None;
         int b0 = gm.blocks, p0 = gm.parries, h0 = gm.hitsTaken;
         while (Time.realtimeSinceStartup - aiStart < 22f)
@@ -112,7 +112,7 @@ public class KnightShots : MonoBehaviour
             LookAt(boss.hips.position + Vector3.up * 0.3f);
             botMove = to.magnitude > 2.6f ? new Vector2(0f, 1f) : Vector2.zero;
             blockHeld = true;
-            if (Random.value < 0.03f) { blockHeld = false; pAttack = true; }
+            if (!boss.Staggered && !boss.CoreOpen && Random.value < 0.03f) { blockHeld = false; pAttack = true; }
             if (boss.atk != KnightBoss.Atk.None && boss.atk != last) seen += boss.atk + " ";
             last = boss.atk;
             yield return null;
@@ -122,6 +122,7 @@ public class KnightShots : MonoBehaviour
         Log("IA 22 s : attaques [" + seen + "] blocages +" + (gm.blocks - b0) + " parades +" + (gm.parries - p0) + " coups +" + (gm.hitsTaken - h0) + " | " + fps.ToString("0") + " i/s");
         while (boss.mode == KnightBoss.Mode.Attack || boss.mode == KnightBoss.Mode.Stagger || boss.mode == KnightBoss.Mode.Recoil) yield return null;
         boss.ForceIdle();
+        if (boss.phase != 1) { Log("(l'IA libre a fait avancer la phase : " + boss.phase + ", remise en phase 1)"); boss.ForcePhase(1); }
 
         // ---------------------------------------------------------- phases 1 -> 2 -> 3 (posture brisée puis point faible)
         for (int ph = 1; ph <= 2; ph++)

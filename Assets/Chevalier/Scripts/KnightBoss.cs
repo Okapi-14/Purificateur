@@ -491,6 +491,8 @@ public class KnightBoss : BossBase
         core.MoveTo(CurrentSocket(), Vector3.zero, 0.01f, false);
     }
     public void ForceIdle() { rootY = 0f; atk = Atk.None; SetMode(Mode.Idle); cooldownLeft = 999f; }
+    /// <summary>Rend la main à l'IA après un ForceIdle (premier coup après un court délai).</summary>
+    public void ResumeAI(float delay = 0.8f) { aiEnabled = true; cooldownLeft = delay; }
 
     // ================================================================== attaques
 

@@ -235,6 +235,7 @@ public static class KnightSetup
         cape.SetTexture("_BumpMap", Tex("Tissu_Normal"));
         cape.SetVector("_Tiling", new Vector4(2f, 3f, 0f, 0f));
         cape.SetFloat("_TearFrom", 0.5f);
+        cape.SetColor("_Tint", new Color(0.62f, 0.6f, 0.6f));   // laine noircie, pas du feutre gris
         cape.SetFloat("_Slit", 0.13f);  // la cape est fendue dans le dos : la valve (point faible phase 1) reste visible
         var tabard = Mat("tabard", Shader.Find("Purificateur/Chevalier/Tissu"));
         tabard.CopyPropertiesFromMaterial(cape);
@@ -430,10 +431,10 @@ public static class KnightSetup
         {
             var g = new GameObject(i == 0 ? "Noyau" : "Halo") { layer = BossLayer };
             g.transform.SetParent(vis, false);
-            g.transform.localScale = Vector3.one * (i == 0 ? 0.07f : 0.15f);
+            g.transform.localScale = Vector3.one * (i == 0 ? 0.06f : 0.11f);
             g.AddComponent<MeshFilter>().sharedMesh = sphereMesh;
             var r = g.AddComponent<MeshRenderer>();
-            r.sharedMaterial = i == 0 ? mats["lueur"] : mats["fx_halo"];
+            r.sharedMaterial = i == 0 ? mats["lueur_douce"] : mats["fx_halo"];
             r.shadowCastingMode = ShadowCastingMode.Off;
         }
         wp.visual = vis;
@@ -463,6 +464,7 @@ public static class KnightSetup
         var pulse = root.AddComponent<HeartPulse>();
         pulse.renderers = rends.ToArray();
         pulse.bpm = 70f;
+        pulse.glow = 0.6f;
         PrefabUtility.SaveAsPrefabAsset(root, ArmPrefab);
         Object.DestroyImmediate(root);
         Debug.Log("[Chevalier] Prefab : " + ArmPrefab);
@@ -499,7 +501,8 @@ public static class KnightSetup
         var arm = combat.gameObject.GetComponent<MechArm>();
         if (!arm) arm = combat.gameObject.AddComponent<MechArm>();
         arm.root = armGo.transform;
-        var all = armGo.GetComponentsInChildren<Transform>(true).ToDictionary(t => t.name, t => t);
+        var all = new Dictionary<string, Transform>();
+        foreach (var t in armGo.GetComponentsInChildren<Transform>(true)) if (!all.ContainsKey(t.name)) all[t.name] = t;
         arm.palm = all["Main"];
         arm.fingers = Enumerable.Range(0, 12).Select(i => all["Doigt" + (i / 3) + "_" + (i % 3)]).ToArray();
         arm.thumb = Enumerable.Range(0, 3).Select(i => all["Pouce_" + i]).ToArray();
