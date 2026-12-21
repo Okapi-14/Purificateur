@@ -35,12 +35,14 @@ public struct KPose
 }
 
 /// <summary>
-/// « Sire Aubran, le Cœur-Horloge » : chevalier mort-vivant en armure de plates, animé entièrement par code
-/// (poses clés + IK à deux os + pas procéduraux), comme le Colosse.
+/// « Sire Aubran, le Cœur-Horloge » : chevalier mort-vivant géant (≈ 11 m) en armure de plates, animé entièrement
+/// par code (poses clés + IK à deux os + pas procéduraux), comme le Colosse. Les poses sont dans le repère de la
+/// racine (unités du modèle) ; la racine est mise à l'échelle (giantScale) et toutes les distances du monde en tiennent compte.
 /// Un cœur mécanique noir bat dans sa poitrine ; ses pulsations bleues courent dans les veines de l'armure.
-/// Phase 1 : le point faible est la valve du dos. Phase 2 : le port de la gorge. Phase 3 : le cœur lui-même,
-/// que le joueur arrache avec son bras mécanique (voir HeartFinisher).
-/// Briser la posture le met à genoux et expose le cœur, quelle que soit la phase.
+/// Point faible : épaule droite (phase 1), épaule gauche (phase 2), tête (phase 3).
+/// Briser la posture le met à genoux et expose le cœur. En phase 3, frapper la tête le fait s'effondrer :
+/// le joueur lui arrache alors le cœur avec son bras mécanique (voir HeartFinisher).
+/// Attaques de géant : grands bonds à travers l'arène avec explosion à l'atterrissage, orbes d'énergie, rayon.
 /// </summary>
 public class KnightBoss : BossBase
 {
@@ -50,13 +52,16 @@ public class KnightBoss : BossBase
     public Transform upperR, lowerR, weapon, weaponTip;
     public Transform upperL, lowerL;
     public Transform thighR, shinR, footR, thighL, shinL, footL;
+    public Transform elbowR, elbowL, kneeR, kneeL;
     public Transform tassetR, tassetL, tabardF, tabardB;
     public float upperLen = 0.40f, lowerLen = 0.45f, thighLen = 0.58f, shinLen = 0.56f;
     public float hipsHeight = 1.30f, ankleHeight = 0.08f;
     public Vector3 footHomeR = new Vector3(0.17f, 0f, -0.12f), footHomeL = new Vector3(-0.17f, 0f, 0.16f);
+    [Tooltip("Échelle du géant (1 = taille humaine, 4,5 ≈ 11 m)")]
+    public float giantScale = 4.5f;
 
     [Header("Point faible")]
-    public Transform socketValve, socketThroat, socketHeart;
+    public Transform socketShoulderR, socketShoulderL, socketHead, socketHeart;
     public Transform[] cageBars;
     public Light heartLight;
     public HeartPulse pulse;
@@ -68,27 +73,32 @@ public class KnightBoss : BossBase
     [Header("Réglages")]
     public float postureDecay = 6f;
     public float postureDecayDelay = 2.5f;
-    public float staggerDuration = 5f;
+    public float staggerDuration = 5.5f;
+    public float collapseDuration = 9f;
     public float[] tempo = { 1f, 1.1f, 1.22f };
-    public float[] turnSpeed = { 160f, 200f, 240f };
-    public float[] walkSpeed = { 2.3f, 2.7f, 3.2f };
-    public Vector2[] cooldown = { new Vector2(1.1f, 1.8f), new Vector2(0.8f, 1.4f), new Vector2(0.5f, 1.1f) };
+    public float[] turnSpeed = { 150f, 190f, 240f };      // °/s : un géant qui pivote vite
+    public float[] walkSpeed = { 4.4f, 5.2f, 6.2f };      // m/s
+    public Vector2[] cooldown = { new Vector2(0.9f, 1.5f), new Vector2(0.7f, 1.2f), new Vector2(0.45f, 0.95f) };
     public float arenaHalf = 34f;
-    public float wakeDistance = 26f;
+    public float wakeDistance = 40f;
 
     public enum Mode { Dormant, Intro, Idle, Attack, Stagger, Recoil, Finisher, Dead }
-    public enum Atk { None, Slash, Combo, Thrust, Leap, Kick, Nova, Grab, Wave, Backstep }
+    public enum Atk { None, Slash, Combo, Thrust, Leap, Kick, Nova, Grab, Wave, Backstep, Bound, Orbs, Laser, Spin }
 
     [Header("Debug")]
     public Mode mode = Mode.Dormant;
     public Atk atk = Atk.None;
 
+    /// <summary>Facteur entre les unités du modèle (poses) et les mètres du monde.</summary>
+    public float K => transform.lossyScale.y;
+    public bool HeartExposed => core && core.transform.parent == socketHeart;
+
     public override bool Staggered => mode == Mode.Stagger;
     public override bool CoreOpen => core && core.Targetable && core.gameObject.activeInHierarchy
                                      && (mode == Mode.Idle || mode == Mode.Attack || mode == Mode.Stagger);
-    public override bool HandFinisherNow => phase >= 3;
+    public override bool HandFinisherNow => phase >= 3 && HeartExposed;
     public override Color CoreColor => new Color(0.35f, 0.7f, 1f);
-    public override string CoreActionText => phase >= 3 ? "[Clic]  ARRACHEZ-LUI LE CŒUR" : "[Clic]  FRAPPEZ LE POINT FAIBLE";
+    public override string CoreActionText => HandFinisherNow ? "[Clic]  ARRACHEZ-LUI LE CŒUR" : "[Clic]  FRAPPEZ LE POINT FAIBLE";
     public override string TitleLine => "Prototype  —  Le Chevalier au cœur d'engrenages";
     public override string DeathLine => "Son cœur bat toujours. Le vôtre, plus pour longtemps.";
     public override string VictoryTitle => "CŒUR BRISÉ";
@@ -97,14 +107,19 @@ public class KnightBoss : BossBase
 
     GameManager gm;
     KPose cur, target, snap;
-    float modeT, atkT, atkPrevT, cooldownLeft = 1.5f, lastPostureGain, flinch, behindTime;
-    float yaw, rootY, strafeSign = 1f, strafeT;
-    bool roared, hitDone, caught, threw;
+    float modeT, atkT, atkPrevT, cooldownLeft = 1.5f, lastPostureGain, flinch, behindTime, curStagger, sinceBound;
+    float yaw, rootY, strafeSign = 1f, strafeT, spinFrom, spinTo;
+    bool roared, hitDone, hitDone2, caught, threw, heartTorn, followUp, collapsing;
     Vector3 moveVel, leapFrom, leapTo, lungeDir;
-    float lungeDist;
+    float lungeDist, leapHeight;
     Atk lastAtk, lastAtk2;
     float headYaw, headPitchLook, tabardFA, tabardFV, tabardBA, tabardBV;
     KnightWave wave;
+    KnightFX.Marker landMarker;
+    KnightFX.Beam beam;
+    KnightFX.Orb[] orbs;
+    int orbCount;
+    float beamYaw0, beamYaw1, beamPitch, beamSide = 1f;
 
     class Foot
     {
@@ -117,6 +132,11 @@ public class KnightBoss : BossBase
 
     // ================================================================== cycle de vie
 
+    void Awake()
+    {
+        if (giantScale > 0f) transform.localScale = Vector3.one * giantScale;
+    }
+
     void Start()
     {
         gm = GameManager.I;
@@ -128,7 +148,7 @@ public class KnightBoss : BossBase
         fR.planted = GroundAt(transform.TransformPoint(fR.home));
         fL.planted = GroundAt(transform.TransformPoint(fL.home));
         core.gameObject.SetActive(true);
-        core.MoveTo(socketValve, Vector3.zero, 0.01f, false);
+        core.MoveTo(CurrentSocket(), Vector3.zero, 0.01f, false);
         if (pulse) { pulse.bpm = 38f; pulse.glow = 0.35f; }
         ApplyPose(1f);
     }
@@ -143,9 +163,10 @@ public class KnightBoss : BossBase
         Vector3 toP = Flat(pp - transform.position);
         float dist = toP.magnitude;
         float angle = Vector3.SignedAngle(transform.forward, toP, Vector3.up);
-        behindTime = (Mathf.Abs(angle) > 110f && dist < 3.5f) ? behindTime + dt : Mathf.Max(0f, behindTime - dt * 2f);
+        behindTime = (Mathf.Abs(angle) > 100f && dist < 3.2f * K) ? behindTime + dt : Mathf.Max(0f, behindTime - dt * 2f);
         flinch = Mathf.Max(0f, flinch - dt * 5f);
         modeT += dt;
+        sinceBound += dt;
 
         if (mode != Mode.Stagger && mode != Mode.Dead && mode != Mode.Finisher && Time.time - lastPostureGain > postureDecayDelay)
             posture = Mathf.Max(0f, posture - postureDecay * dt);
@@ -183,9 +204,17 @@ public class KnightBoss : BossBase
 
     void SetMode(Mode m)
     {
+        if (mode == Mode.Attack && m != Mode.Attack) StopAttackFX();
         mode = m;
         modeT = 0f;
         snap = cur;
+    }
+
+    void StopAttackFX()
+    {
+        if (beam) beam.Stop();
+        if (landMarker) landMarker.Hide();
+        if (orbs != null) foreach (var o in orbs) if (o && o.Held) o.Fizzle();
     }
 
     // ================================================================== modes
@@ -193,22 +222,22 @@ public class KnightBoss : BossBase
     void UpdateIntro(Vector3 toP, float dt)
     {
         // Il se relève lentement, arrache son épée du sol, puis son cœur s'emballe.
-        float rise = Mathf.SmoothStep(0f, 1f, (modeT - 0.2f) / 1.6f);
-        float roar = Mathf.SmoothStep(0f, 1f, (modeT - 1.8f) / 0.35f) * (1f - Mathf.SmoothStep(0f, 1f, (modeT - 3.3f) / 0.6f));
+        float rise = Mathf.SmoothStep(0f, 1f, (modeT - 0.2f) / 1.8f);
+        float roar = Mathf.SmoothStep(0f, 1f, (modeT - 2.0f) / 0.35f) * (1f - Mathf.SmoothStep(0f, 1f, (modeT - 3.5f) / 0.6f));
         if (modeT > 1.2f) TurnToward(toP, 90f * dt);
         target = KPose.Lerp(KPose.Lerp(KneelPose(true), IdlePose(), rise), RoarPose(), roar);
-        if (!roared && modeT > 2.0f)
+        if (!roared && modeT > 2.2f)
         {
             roared = true;
-            SoundBank.PlayAt("roar", head.position, 0.9f, 1.45f, 0.6f);
-            ShakeByDistance(head.position, 0.3f);
+            SoundBank.PlayAt("roar", head.position, 1f, 1.2f, 0.4f);
+            ShakeByDistance(head.position, 0.45f);
             if (pulse) pulse.Surge(1.5f);
-            Burst(heartBone.position, false);
+            Burst(heartBone.position, 0.4f);
             gm.hud.ShowBoss();
-            gm.hud.PhaseMessage(bossName, "Une valve bat dans son dos, au rythme de son cœur. Parez pour briser sa posture, ou passez derrière lui.");
+            gm.hud.PhaseMessage(bossName, "Un point faible brille sur son épaule droite. Parez pour briser sa posture, ou frappez l'épaule quand il s'abaisse.");
         }
         if (pulse) pulse.glow = Mathf.Lerp(0.35f, 1f, rise);
-        if (modeT > 4f) { SetMode(Mode.Idle); cooldownLeft = 0.6f; }
+        if (modeT > 4.2f) { SetMode(Mode.Idle); cooldownLeft = 0.5f; }
     }
 
     void UpdateIdle(Vector3 toP, float dist, float angle, float dt)
@@ -222,18 +251,18 @@ public class KnightBoss : BossBase
         {
             Vector3 dir = Vector3.zero;
             float speed = walkSpeed[pi];
-            if (dist > 3.2f) dir = toP.normalized;
-            if (dist > 2.6f && dist < 6f)
+            if (dist > 2.0f * K) dir = toP.normalized;
+            if (dist > 1.6f * K && dist < 3.6f * K)
             {
-                // tourne autour du joueur, comme un escrimeur qui cherche l'ouverture
+                // il tourne autour du joueur, comme un escrimeur qui cherche l'ouverture
                 strafeT -= dt;
                 if (strafeT <= 0f) { strafeT = Random.Range(1.2f, 2.6f); strafeSign = Random.value < 0.5f ? -1f : 1f; }
                 Vector3 side = Vector3.Cross(Vector3.up, toP.normalized) * strafeSign;
                 dir = (dir * 0.5f + side).normalized;
                 speed *= 0.55f;
             }
-            if (dist > 14f) speed *= 1.35f;
-            if (dir.sqrMagnitude > 0.01f) transform.position += Steer(dir, 1.5f) * speed * dt;
+            if (dist > 6f * K) speed *= 1.4f;
+            if (dir.sqrMagnitude > 0.01f) transform.position += Steer(dir, 0.8f * K) * speed * dt;
         }
 
         cooldownLeft -= dt;
@@ -243,32 +272,46 @@ public class KnightBoss : BossBase
     void ChooseAttack(float dist, float angle)
     {
         float feetY = gm.player.transform.position.y;
-        Atk a = Atk.None;
+        float d = dist / K;                     // distance en unités du modèle (1 ≈ 4,5 m)
         float r = Random.value;
-        if (behindTime > 0.8f) a = phase >= 2 ? Atk.Nova : Atk.Backstep;
-        else if (dist < 1.9f) a = r < 0.45f ? Atk.Kick : (r < 0.7f && phase >= 2 ? Atk.Nova : Atk.Backstep);
-        else if (dist < 3.4f && Mathf.Abs(angle) < 70f)
+        float aa = Mathf.Abs(angle);
+        Atk a = Atk.None;
+
+        if (behindTime > 0.45f) a = r < 0.6f ? Atk.Spin : (phase >= 2 ? Atk.Nova : Atk.Backstep);
+        else if (followUp && d > 2.6f)
         {
-            float wS = 4f, wC = 3f, wN = phase >= 2 ? 1.2f : 0f, wG = phase >= 3 ? 2f : 0f;
+            // le joueur a fui l'explosion : il le punit à distance pendant qu'il revient
+            a = phase >= 2 && r < 0.5f ? Atk.Laser : Atk.Orbs;
+        }
+        else if (d < 1.2f) a = r < 0.45f ? Atk.Kick : r < 0.7f ? (phase >= 2 ? Atk.Nova : Atk.Spin) : Atk.Backstep;
+        else if (d < 2.9f && aa < 70f)
+        {
+            float wS = 4f, wC = 3f, wN = phase >= 2 ? 1.2f : 0f, wG = phase >= 3 ? 2f : 0f, wK = 1f;
             if (lastAtk == Atk.Slash && lastAtk2 == Atk.Slash) wS = 0f;
             if (lastAtk == Atk.Combo) wC *= 0.4f;
-            if (feetY > 1.5f) { wS += 2f; wG = 0f; }
-            float k = Random.value * (wS + wC + wN + wG);
-            a = k < wS ? Atk.Slash : k < wS + wC ? Atk.Combo : k < wS + wC + wN ? Atk.Nova : Atk.Grab;
+            if (feetY > 2.5f) { wS += 2f; wG = 0f; }
+            float k = Random.value * (wS + wC + wN + wG + wK);
+            a = k < wS ? Atk.Slash : k < wS + wC ? Atk.Combo : k < wS + wC + wN ? Atk.Nova : k < wS + wC + wN + wG ? Atk.Grab : Atk.Kick;
         }
-        else if (dist < 9f && Mathf.Abs(angle) < 45f)
+        else if (aa > 70f && d < 2.9f) a = Atk.Spin;
+        else if (d < 6f)
         {
-            if (phase >= 3 && r < 0.3f) a = Atk.Wave;
-            else if (r < 0.55f) a = Atk.Thrust;
-            else if (dist > 5.5f) a = Atk.Leap;
+            float wT = 3f, wL = 2.5f, wW = phase >= 2 ? 2f : 0f, wO = 1.5f, wR = phase >= 2 ? 1.5f : 0f, wB = sinceBound > 10f ? 1.5f : 0f;
+            float k = Random.value * (wT + wL + wW + wO + wR + wB);
+            a = k < wT ? Atk.Thrust : (k -= wT) < wL ? Atk.Leap : (k -= wL) < wW ? Atk.Wave : (k -= wW) < wO ? Atk.Orbs : (k -= wO) < wR ? Atk.Laser : Atk.Bound;
+            if (aa > 50f && (a == Atk.Thrust || a == Atk.Wave)) a = Atk.None;
         }
-        else if (dist < 14f && Mathf.Abs(angle) < 45f)
+        else
         {
-            if (phase >= 3 && r < 0.4f) a = Atk.Wave;
-            else if (r < 0.65f) a = Atk.Leap;
+            // loin : il bondit sur le joueur, ou le harcèle d'orbes et de rayons
+            float wB = 3f, wO = 2f, wR = phase >= 2 ? 2f : 0f;
+            if (lastAtk == Atk.Bound) wB = 0.5f;
+            float k = Random.value * (wB + wO + wR);
+            a = k < wB ? Atk.Bound : k < wB + wO ? Atk.Orbs : Atk.Laser;
         }
 
-        if (a == Atk.None) { cooldownLeft = 0.25f; return; }
+        if (a == Atk.None) { cooldownLeft = 0.2f; return; }
+        followUp = false;
         StartAttack(a);
     }
 
@@ -277,10 +320,12 @@ public class KnightBoss : BossBase
         SetMode(Mode.Attack);
         atk = a;
         atkT = atkPrevT = 0f;
-        hitDone = caught = threw = false;
+        hitDone = hitDone2 = caught = threw = false;
         lastAtk2 = lastAtk;
         lastAtk = a;
         lungeDist = 0f;
+        orbCount = 0;
+        if (a == Atk.Bound) sinceBound = 0f;
     }
 
     void UpdateAttack(Vector3 toP, float dt)
@@ -288,17 +333,19 @@ public class KnightBoss : BossBase
         float tp = tempo[phase - 1];
         atkPrevT = atkT;
         atkT += dt * tp;
-        if (Tracking()) TurnToward(toP, turnSpeed[phase - 1] * 0.6f * dt);
+        if (Tracking()) TurnToward(toP, turnSpeed[phase - 1] * 0.85f * dt);
         target = AttackPose(atkT);
         AttackMotion(dt, tp);
         AttackEvents(tp);
         if (mode == Mode.Attack && atkT >= Duration(atk))
         {
             rootY = 0f;
+            Atk done = atk;
             SetMode(Mode.Idle);
             Vector2 cd = cooldown[phase - 1];
             cooldownLeft = Random.Range(cd.x, cd.y);
-            if (atk == Atk.Backstep) cooldownLeft = 0.15f;
+            if (done == Atk.Backstep) cooldownLeft = 0.1f;
+            if (done == Atk.Bound) { followUp = true; cooldownLeft = 0.25f; }
             if (caught) ReleasePlayer(false);
             atk = Atk.None;
         }
@@ -306,12 +353,23 @@ public class KnightBoss : BossBase
 
     void UpdateStagger()
     {
-        float k = Mathf.SmoothStep(0f, 1f, modeT / 0.45f);
-        float rise = Mathf.SmoothStep(0f, 1f, (modeT - (staggerDuration - 1f)) / 1f);
+        float k = Mathf.SmoothStep(0f, 1f, modeT / 0.5f);
+        float rise = Mathf.SmoothStep(0f, 1f, (modeT - (curStagger - 1.1f)) / 1.1f);
         target = KPose.Lerp(KPose.Lerp(snap, StaggerPose(), k), IdlePose(), rise);
-        if (modeT >= staggerDuration)
+        if (collapsing && modeT > 0.9f && core && !core.gameObject.activeSelf)
+        {
+            // la tête a cédé : le cœur se découvre, il n'attend plus que la main du purificateur
+            core.gameObject.SetActive(true);
+            core.transform.position = heartBone.position;
+            core.MoveTo(socketHeart, Vector3.zero, 0.5f, false);
+            gm.hud.PhaseMessage("IL S'EFFONDRE", "Son cœur est à nu. Approchez-vous et arrachez-le avec votre main.");
+            if (pulse) pulse.Surge(2f);
+        }
+        if (modeT >= curStagger)
         {
             posture = 0f;
+            collapsing = false;
+            if (!core.gameObject.activeSelf) core.gameObject.SetActive(true);
             core.MoveTo(CurrentSocket(), Vector3.zero, 0.6f, false);
             SetMode(Mode.Idle);
             cooldownLeft = 0.5f;
@@ -324,21 +382,21 @@ public class KnightBoss : BossBase
         float back = Mathf.SmoothStep(0f, 1f, (modeT - 2.0f) / 0.9f);
         target = KPose.Lerp(KPose.Lerp(snap, RoarPose(), k), IdlePose(), back);
         if (modeT > 0.4f && modeT < 2.0f) target.torsoRoll += Mathf.Sin(modeT * 47f) * 2f;
-        if (modeT < 0.5f) transform.position -= transform.forward * 3f * dt;
+        if (modeT < 0.5f) transform.position -= transform.forward * 1.6f * K * dt;
 
         if (!roared && modeT > 0.4f)
         {
             roared = true;
-            SoundBank.PlayAt("roar", head.position, 1f, phase == 3 ? 1.25f : 1.35f, 0.6f);
-            SoundBank.PlayAt("break", heartBone.position, 0.9f, 1.2f, 0.5f);
-            ShakeByDistance(transform.position, 0.5f);
+            SoundBank.PlayAt("roar", head.position, 1f, phase == 3 ? 1.1f : 1.2f, 0.4f);
+            SoundBank.PlayAt("break", heartBone.position, 0.9f, 1.0f, 0.4f);
+            ShakeByDistance(transform.position, 0.6f);
             BreakCage(phase == 2 ? 2 : cageBars.Length);
-            Burst(heartBone.position, false);
-            Nova(4.5f, false);
+            Burst(heartBone.position, 0.45f);
+            Nova(2.4f * K, false);
             if (pulse) { pulse.Surge(2f); pulse.bpm = phase == 2 ? 62f : 92f; pulse.rune = phase >= 2 ? 1f : 0f; }
             string hint = phase == 2
-                ? "L'énergie remonte vers sa gorge. Frappez-la en sautant, ou brisez sa posture."
-                : "Son cœur est à nu. Approchez-vous et arrachez-le avec votre main.";
+                ? "L'énergie passe à son épaule gauche. Il lance maintenant des rayons : glissez dessous ou sautez."
+                : "L'énergie monte à sa tête. Frappez-la, ou brisez sa posture, puis arrachez-lui le cœur.";
             gm.hud.PhaseMessage("PHASE " + phase, hint);
         }
         if (modeT > 0.8f && core && !core.gameObject.activeSelf)
@@ -375,7 +433,14 @@ public class KnightBoss : BossBase
     public override void OnSwordHit(float amount)
     {
         if (mode == Mode.Stagger || mode == Mode.Recoil || mode == Mode.Dead || mode == Mode.Finisher) return;
-        flinch = Mathf.Max(flinch, 0.35f);
+        flinch = Mathf.Max(flinch, 0.25f);
+        AddPosture(amount);
+    }
+
+    /// <summary>Une orbe renvoyée par une parade lui revient dans la poitrine.</summary>
+    public void OnOrbReflected(float amount)
+    {
+        flinch = 1f;
         AddPosture(amount);
     }
 
@@ -387,26 +452,30 @@ public class KnightBoss : BossBase
         if (posture >= maxPosture) StartStagger();
     }
 
-    void StartStagger()
+    void StartStagger(bool collapse = false)
     {
         posture = maxPosture;
         if (caught) ReleasePlayer(false);
         atk = Atk.None;
         rootY = 0f;
+        collapsing = collapse;
+        curStagger = collapse ? collapseDuration : staggerDuration;
         SetMode(Mode.Stagger);
         gm.hud.ClearWarnings();
-        gm.hud.BreakText();
+        if (!collapse) gm.hud.BreakText();
         SoundBank.Play2D("break", 1f);
+        SoundBank.PlayAt("impact", transform.position, 1f, 0.6f, 0.4f);
         gm.SlowMo(0.35f, 0.45f);
-        gm.fx.Sparks(torso.position + transform.forward * 0.4f, transform.forward, 40, 10f, true, 0.06f);
-        ShakeByDistance(transform.position, 0.4f);
-        core.MoveTo(socketHeart, Vector3.zero, 0.5f, false);
+        gm.fx.Sparks(torso.position + transform.forward * 0.4f * K, transform.forward, 40, 10f, true, 0.06f);
+        ShakeByDistance(transform.position, 0.6f);
+        if (!collapse) core.MoveTo(socketHeart, Vector3.zero, 0.5f, false);
     }
 
     public override void OnExecutionStart()
     {
         gm.hud.ClearWarnings();
         if (caught) ReleasePlayer(false);
+        StopAttackFX();
         atk = Atk.None;
         rootY = 0f;
         SetMode(Mode.Finisher); // figé dans sa pose jusqu'à OnCoreDestroyed
@@ -421,8 +490,14 @@ public class KnightBoss : BossBase
         roared = false;
         if (phase >= 3)
         {
-            SetMode(Mode.Dead);
-            gm.hud.HideBoss();
+            if (heartTorn)
+            {
+                SetMode(Mode.Dead);
+                gm.hud.HideBoss();
+                return;
+            }
+            // la tête est frappée : il s'effondre, le cœur se découvre (voir UpdateStagger)
+            StartStagger(true);
             return;
         }
         phase++;
@@ -438,6 +513,8 @@ public class KnightBoss : BossBase
     {
         gm.hud.ClearWarnings();
         if (caught) ReleasePlayer(false);
+        StopAttackFX();
+        heartTorn = true;
         atk = Atk.None;
         rootY = 0f;
         core.gameObject.SetActive(false);
@@ -449,25 +526,22 @@ public class KnightBoss : BossBase
     /// <summary>0 = la main entre dans la poitrine, 1 = le cœur est arraché, 2 = il tend la main vers son cœur.</summary>
     public void FinisherStage(int stage)
     {
-        KPose p = cur;
+        KPose p = StaggerPose();
+        Vector3 toward = transform.InverseTransformPoint(gm.player.cameraHolder.position);
         if (stage == 0)
         {
-            p.torsoPitch = -16f; p.headPitch = -32f; p.hipsY = cur.hipsY - 0.04f;
-            p.handR = new Vector3(0.6f, 1.05f, 0.25f); p.weaponDir = new Vector3(0.5f, -0.8f, 0.3f); p.twoHand = 0f;
-            p.handL = new Vector3(-0.25f, 1.55f, 0.55f);
+            p.torsoPitch = 34f; p.headPitch = -18f;
             if (pulse) { pulse.bpm = 150f; pulse.Surge(3f); }
         }
         else if (stage == 1)
         {
-            p.torsoPitch = 26f; p.headPitch = 10f; p.hipsY = -0.25f; p.hipsZ = 0.12f;
-            p.handL = new Vector3(-0.15f, 1.5f, 0.85f);
-            p.handR = new Vector3(0.55f, 0.8f, 0.35f); p.weaponDir = new Vector3(0.4f, -0.9f, 0.2f);
+            p.torsoPitch = 56f; p.headPitch = 20f; p.hipsY -= 0.04f;
             if (pulse) { pulse.glow = 0.25f; pulse.rune = 0f; pulse.bpm = 30f; }
         }
         else
         {
-            p.torsoPitch = 18f; p.headPitch = -8f;
-            p.handL = new Vector3(-0.05f, 1.62f, 0.95f);
+            p.torsoPitch = 44f; p.headPitch = -6f;
+            p.handL = Vector3.Lerp(new Vector3(-0.2f, 0.75f, 0.5f), toward, 0.55f);
         }
         finisherPose = p;
         flinch = 1f;
@@ -490,13 +564,13 @@ public class KnightBoss : BossBase
         core.gameObject.SetActive(true);
         core.MoveTo(CurrentSocket(), Vector3.zero, 0.01f, false);
     }
-    public void ForceIdle() { rootY = 0f; atk = Atk.None; SetMode(Mode.Idle); cooldownLeft = 999f; }
+    public void ForceIdle() { rootY = 0f; StopAttackFX(); atk = Atk.None; SetMode(Mode.Idle); cooldownLeft = 999f; followUp = false; }
     /// <summary>Rend la main à l'IA après un ForceIdle (premier coup après un court délai).</summary>
     public void ResumeAI(float delay = 0.8f) { aiEnabled = true; cooldownLeft = delay; }
 
     // ================================================================== attaques
 
-    float Duration(Atk a)
+    public float Duration(Atk a)
     {
         switch (a)
         {
@@ -504,13 +578,38 @@ public class KnightBoss : BossBase
             case Atk.Combo: return 3.2f;
             case Atk.Thrust: return 2.2f;
             case Atk.Leap: return 2.7f;
-            case Atk.Kick: return 1.25f;
+            case Atk.Kick: return 1.5f;
             case Atk.Nova: return 2.5f;
             case Atk.Grab: return caught ? 2.9f : 2.3f;
             case Atk.Wave: return 2.1f;
-            case Atk.Backstep: return 0.85f;
+            case Atk.Backstep: return 0.9f;
+            case Atk.Bound: return 4.4f;
+            case Atk.Orbs: return 2.9f;
+            case Atk.Laser: return 3.7f;
+            case Atk.Spin: return 1.7f;
         }
         return 1f;
+    }
+
+    /// <summary>Instant d'impact (repère de l'attaque), pour le bot de test.</summary>
+    public static float ImpactTime(Atk a)
+    {
+        switch (a)
+        {
+            case Atk.Slash: return 0.92f;
+            case Atk.Combo: return 2.3f;
+            case Atk.Thrust: return 1.08f;
+            case Atk.Leap: return 1.3f;
+            case Atk.Kick: return 0.72f;
+            case Atk.Nova: return 1.35f;
+            case Atk.Grab: return 0.85f;
+            case Atk.Wave: return 0.95f;
+            case Atk.Bound: return 2.05f;
+            case Atk.Orbs: return 1.35f;
+            case Atk.Laser: return 1.35f;
+            case Atk.Spin: return 0.62f;
+        }
+        return 0.5f;
     }
 
     bool Tracking()
@@ -518,15 +617,19 @@ public class KnightBoss : BossBase
         float t = atkT;
         switch (atk)
         {
-            case Atk.Slash: return t < 0.7f;
-            case Atk.Combo: return t < 0.6f || (t > 0.95f && t < 1.15f) || (t > 1.5f && t < 2.0f);
-            case Atk.Thrust: return t < 0.8f;
-            case Atk.Leap: return t < 0.5f;
-            case Atk.Kick: return t < 0.35f;
+            case Atk.Slash: return t < 0.72f;
+            case Atk.Combo: return t < 0.6f || (t > 0.92f && t < 1.15f) || (t > 1.5f && t < 2.05f);
+            case Atk.Thrust: return t < 0.82f;
+            case Atk.Leap: return t < 0.52f;
+            case Atk.Kick: return t < 0.4f;
             case Atk.Nova: return t < 0.5f;
-            case Atk.Grab: return t < 0.6f;
-            case Atk.Wave: return t < 0.75f;
+            case Atk.Grab: return t < 0.62f;
+            case Atk.Wave: return t < 0.78f;
             case Atk.Backstep: return true;
+            case Atk.Bound: return t < 0.7f;
+            case Atk.Orbs: return true;
+            case Atk.Laser: return t < 1.05f;
+            case Atk.Spin: return false;
         }
         return false;
     }
@@ -542,21 +645,21 @@ public class KnightBoss : BossBase
                 if (Cross(0.05f)) Warn(weaponTip, 0.92f, false, tp);
                 if (Cross(0.92f - g)) Glint(false);
                 if (Cross(0.8f)) Whoosh();
-                if (Cross(0.92f)) HitSector(0f, 75f, 0.2f, 3.4f, 0f, 2.4f, 22f, 20f, false, 4f);
+                if (Cross(0.92f)) { HitSector(0f, 75f, 0.2f, 2.6f, 0f, 1.2f, 26f, 20f, false, 8f); GroundFX(weaponTip.position, 1.2f * K * 0.5f, false); }
                 break;
             case Atk.Combo:
                 if (Cross(0.05f)) Warn(weaponTip, 0.78f, false, tp);
                 if (Cross(0.78f - g)) Glint(false);
                 if (Cross(0.66f)) Whoosh();
-                if (Cross(0.78f)) HitSector(0f, 85f, 0.2f, 3.2f, 0.3f, 2.2f, 17f, 14f, false, 3f);
+                if (Cross(0.78f)) HitSector(0f, 85f, 0.2f, 2.6f, 0f, 0.7f, 20f, 14f, false, 6f);
                 if (Cross(0.92f)) Warn(weaponTip, 1.30f, false, tp);
                 if (Cross(1.30f - g)) Glint(false);
                 if (Cross(1.18f)) Whoosh();
-                if (Cross(1.30f)) HitSector(0f, 85f, 0.2f, 3.2f, 0.3f, 2.2f, 17f, 14f, false, 3f);
+                if (Cross(1.30f)) HitSector(0f, 85f, 0.2f, 2.6f, 0f, 0.7f, 20f, 14f, false, 6f);
                 if (Cross(1.5f)) Warn(weaponTip, 2.30f, false, tp);
                 if (Cross(2.30f - g)) Glint(false);
                 if (Cross(2.17f)) Whoosh();
-                if (Cross(2.30f)) { HitBox(new Vector3(-0.7f, 0f, 0.2f), new Vector3(0.7f, 2.3f, 3.4f), 30f, 24f, false, 6f); GroundFX(weaponTip.position, 1.2f, false); }
+                if (Cross(2.30f)) { HitBox(new Vector3(-0.5f, 0f, 0.2f), new Vector3(0.5f, 1.2f, 2.5f), 34f, 24f, false, 10f); GroundFX(weaponTip.position, 0.7f * K, true); }
                 break;
             case Atk.Thrust:
                 if (Cross(0.05f)) Warn(weaponTip, 1.05f, true, tp);
@@ -565,53 +668,53 @@ public class KnightBoss : BossBase
                 {
                     lungeDir = transform.forward;
                     float d = Flat(gm.player.transform.position - transform.position).magnitude;
-                    lungeDist = Mathf.Clamp(d - 1.4f, 1.2f, 5.5f);
+                    lungeDist = Mathf.Clamp(d - 2.0f * K, 0.5f * K, 4.2f * K);
                     Whoosh();
                 }
-                if (!hitDone && atkT > 0.95f && atkT < 1.2f)
+                if (!hitDone && atkT > 0.95f && atkT < 1.25f)
                 {
-                    Vector3 lp = transform.InverseTransformPoint(gm.player.transform.position);
-                    if (Mathf.Abs(lp.x) < 0.75f && lp.z > -0.2f && lp.z < 3.0f && lp.y < 2.0f && lp.y + gm.player.Height > 0.4f)
+                    Vector3 lp = Local(gm.player.transform.position);
+                    if (Mathf.Abs(lp.x) < 0.42f && lp.z > -0.2f && lp.z < 2.5f && lp.y < 0.9f && lp.y + gm.player.Height / K > 0.02f)
                     {
                         hitDone = true;
-                        DeliverHit(34f, 0f, true, transform.forward * 11f + Vector3.up * 3f);
+                        DeliverHit(38f, 0f, true, transform.forward * 14f + Vector3.up * 4f);
                     }
                 }
                 break;
             case Atk.Leap:
-                if (Cross(0.05f)) { Warn(head, 1.3f, true, tp); SoundBank.PlayAt("roar", head.position, 0.6f, 1.6f, 0.6f); }
+                if (Cross(0.05f)) { Warn(head, 1.3f, true, tp); SoundBank.PlayAt("roar", head.position, 0.7f, 1.4f, 0.4f); }
                 if (Cross(0.55f))
                 {
-                    leapFrom = transform.position;
                     Vector3 to = gm.player.transform.position;
-                    Vector3 d = Flat(to - leapFrom);
-                    float len = Mathf.Clamp(d.magnitude - 1.1f, 0f, 11f);
-                    Vector3 dir = d.sqrMagnitude > 0.01f ? d.normalized : transform.forward;
-                    while (len > 0.5f && Physics.CheckSphere(leapFrom + dir * len + Vector3.up * 1.2f, 0.5f, EnvMask, QueryTriggerInteraction.Ignore)) len -= 0.5f;
-                    leapTo = leapFrom + dir * len;
-                    leapTo.y = 0f;
-                    yaw = Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg;
-                    SoundBank.PlayAt("dodge", transform.position, 1f, 0.5f, 0.7f);
-                    gm.fx.Dust(transform.position, 10, 1.2f, 0.5f);
+                    PrepareJump(to, 0.7f * K, 4.2f * K, 1.1f * K);
+                    SoundBank.PlayAt("dodge", transform.position, 1f, 0.4f, 0.5f);
+                    gm.fx.Dust(transform.position, 14, 0.6f * K, 1.2f);
                 }
                 if (Cross(1.3f - g)) Glint(true);
                 if (Cross(1.3f))
                 {
                     Vector3 c = transform.TransformPoint(0f, 0f, 1.0f);
-                    HitCircleAt(c, 2.9f, 32f, 9f);
-                    GroundFX(c, 2.9f, true);
+                    HitCircleAt(c, 1.8f * K, 36f, 13f, 3.2f);
+                    GroundFX(c, 1.8f * K, true);
                 }
                 break;
             case Atk.Kick:
-                if (Cross(0.05f)) Warn(footR, 0.55f, false, tp);
-                if (Cross(0.55f - g)) Glint(false, footR);
-                if (Cross(0.55f)) HitBox(new Vector3(-0.55f, 0f, 0.2f), new Vector3(0.55f, 2.0f, 1.7f), 10f, 12f, false, 10f);
+                // piétinement : il lève le pied et l'écrase devant lui
+                if (Cross(0.05f)) Warn(footR, 0.72f, false, tp);
+                if (Cross(0.72f - g)) Glint(false, footR);
+                if (Cross(0.72f))
+                {
+                    Vector3 c = footR.position; c.y = 0f;
+                    HitCircleAt(c, 0.75f * K, 22f, 10f, 2.4f, 12f, false);
+                    GroundFX(c, 1.3f * K, false);
+                    ShakeByDistance(c, 0.5f);
+                }
                 break;
             case Atk.Nova:
-                if (Cross(0.05f)) { Warn(heartBone, 1.35f, true, tp); SoundBank.PlayAt("roar", head.position, 0.7f, 1.6f, 0.6f); }
+                if (Cross(0.05f)) { Warn(heartBone, 1.35f, true, tp); SoundBank.PlayAt("roar", head.position, 0.8f, 1.4f, 0.4f); }
                 if (Cross(0.3f) && pulse) pulse.Surge(1.4f);
                 if (Cross(1.35f - g)) Glint(true, heartBone);
-                if (Cross(1.35f)) Nova(5.2f, true);
+                if (Cross(1.35f)) Nova(2.8f * K, true);
                 break;
             case Atk.Grab:
                 if (Cross(0.05f)) Warn(lowerL, 0.85f, true, tp);
@@ -620,7 +723,7 @@ public class KnightBoss : BossBase
                 if (caught)
                 {
                     HoldPlayer();
-                    if (Cross(1.35f)) { if (pulse) pulse.Surge(2f); SoundBank.PlayAt("hum", heartBone.position, 1f, 1.6f, 0.5f); gm.player.camFX.Shake(0.3f); gm.hud.Hurt(0.6f); }
+                    if (Cross(1.35f)) { if (pulse) pulse.Surge(2f); SoundBank.PlayAt("hum", heartBone.position, 1f, 1.4f, 0.4f); gm.player.camFX.Shake(0.35f); gm.hud.Hurt(0.6f); }
                     if (Cross(1.9f)) ReleasePlayer(true);
                 }
                 break;
@@ -630,7 +733,205 @@ public class KnightBoss : BossBase
                 if (Cross(0.85f)) Whoosh();
                 if (Cross(0.95f)) LaunchWave();
                 break;
+            case Atk.Spin:
+                // demi-tour éclair, l'épée rase le sol : sauter ou esquiver
+                if (Cross(0.05f)) { Warn(weaponTip, 0.62f, false, tp); SoundBank.PlayAt("roar", head.position, 0.6f, 1.5f, 0.4f); }
+                if (Cross(0.62f - g)) Glint(false);
+                if (Cross(0.45f)) Whoosh();
+                if (!hitDone && Cross(0.62f)) { hitDone = HitSector(0f, 110f, 0.2f, 2.7f, 0f, 0.65f, 24f, 16f, false, 9f); }
+                break;
+            case Atk.Bound: BoundEvents(tp, g); break;
+            case Atk.Orbs: OrbEvents(tp); break;
+            case Atk.Laser: LaserEvents(tp); break;
         }
+    }
+
+    // ---- grand bond : il traverse l'arène et retombe dans une explosion d'énergie
+
+    void BoundEvents(float tp, float g)
+    {
+        if (Cross(0.05f))
+        {
+            Warn(head, 2.05f, true, tp);
+            SoundBank.PlayAt("roar", head.position, 1f, 1.1f, 0.3f);
+            if (pulse) pulse.Surge(1.5f);
+        }
+        if (Cross(0.78f))
+        {
+            // vise l'endroit où sera le joueur, sans retomber dans un mur
+            Vector3 pp = gm.player.transform.position;
+            Vector3 v = gm.player.GetComponent<CharacterController>() ? gm.player.GetComponent<CharacterController>().velocity : Vector3.zero;
+            Vector3 aim = pp + Flat(v) * 0.5f;
+            PrepareJump(aim, 0f, 30f, 0f);
+            leapHeight = Mathf.Lerp(7f, 15f, Mathf.Clamp01(Flat(leapTo - leapFrom).magnitude / 25f));
+            if (!landMarker) landMarker = KnightFX.Marker.Create(fxAdditive);
+            landMarker.Show(leapTo, 2.5f * K, (2.05f - 0.8f) / tp);
+            SoundBank.PlayAt("dodge", transform.position, 1f, 0.3f, 0.4f);
+            SoundBank.PlayAt("impact", transform.position, 0.8f, 0.5f, 0.4f);
+            gm.fx.Dust(transform.position, 24, 0.9f * K, 1.6f);
+            ShakeByDistance(transform.position, 0.35f);
+        }
+        if (Cross(2.05f - g)) Glint(true, heartBone);
+        if (Cross(2.05f))
+        {
+            if (landMarker) landMarker.Hide();
+            Vector3 c = transform.position; c.y = 0f;
+            HitCircleAt(c, 2.5f * K, 45f, 18f, 5f, 0f, true);
+            BlueRing(c, 2.8f * K, 0.7f);
+            BlueRing(c, 1.4f * K, 0.4f);
+            GroundFX(c, 2.4f * K, true);
+            gm.fx.Shockwave(c + Vector3.up * 0.3f, 2.4f * K, 0.6f);
+            gm.fx.Flash(c + Vector3.up * 3f, new Color(0.4f, 0.7f, 1f), 12f, 40f, 0.6f);
+            PetalBurst.Spawn(c + Vector3.up * 1.5f, petalMat, flakeMat, haloMat, 0.55f);
+            SoundBank.PlayAt("impact", c, 1f, 0.55f, 0.2f);
+            SoundBank.PlayAt("break", c, 0.8f, 0.6f, 0.3f);
+            ShakeByDistance(c, 1.1f);
+            gm.SlowMo(0.6f, 0.15f);
+        }
+    }
+
+    /// <summary>Calcule leapFrom / leapTo vers aim, à distance stopShort du point visé, sans finir dans un obstacle.</summary>
+    void PrepareJump(Vector3 aim, float stopShort, float maxLen, float minLen)
+    {
+        leapFrom = transform.position;
+        Vector3 d = Flat(aim - leapFrom);
+        float len = Mathf.Clamp(d.magnitude - stopShort, minLen, maxLen);
+        Vector3 dir = d.sqrMagnitude > 0.01f ? d.normalized : transform.forward;
+        float lim = arenaHalf - 0.6f * K;
+        float r = 0.35f * K;
+        while (len > 0.5f)
+        {
+            Vector3 p = leapFrom + dir * len;
+            bool inside = Mathf.Abs(p.x) < lim && Mathf.Abs(p.z) < lim;
+            if (inside && !Physics.CheckSphere(p + Vector3.up * (r + 2.4f), r, EnvMask, QueryTriggerInteraction.Ignore)) break;
+            len -= 0.8f;
+        }
+        leapTo = leapFrom + dir * Mathf.Max(0f, len);
+        leapTo.y = 0f;
+        yaw = Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg;
+        leapHeight = 0.6f * K;
+    }
+
+    // ---- orbes d'énergie : elles sortent du cœur et chassent le joueur (on peut les parer)
+
+    void OrbEvents(float tp)
+    {
+        int n = phase == 1 ? 3 : phase == 2 ? 4 : 6;
+        if (orbs == null || orbs.Length < 6)
+        {
+            orbs = new KnightFX.Orb[6];
+            for (int i = 0; i < orbs.Length; i++) orbs[i] = KnightFX.Orb.Create(haloMat, fxAdditive);
+        }
+        if (Cross(0.05f)) { Warn(heartBone, 1.35f, false, tp); SoundBank.PlayAt("hum", heartBone.position, 1f, 1.1f, 0.3f); if (pulse) pulse.Surge(1.2f); }
+        // elles naissent une à une devant la poitrine et tournent autour de la main
+        for (int i = 0; i < n; i++)
+        {
+            float tb = 0.35f + i * 0.09f;
+            if (Cross(tb))
+            {
+                orbs[i].Hold(this, i, n);
+                gm.fx.Flash(heartBone.position + transform.forward * 0.3f * K, new Color(0.4f, 0.7f, 1f), 3f, 10f, 0.2f);
+                SoundBank.PlayAt("glint", heartBone.position, 0.6f, 1.6f + i * 0.08f, 0.4f);
+            }
+            float tl = 1.35f + i * 0.13f;
+            if (Cross(tl))
+            {
+                float speed = phase == 1 ? 17f : phase == 2 ? 19f : 21f;
+                orbs[i].Launch(gm.player.cameraHolder.position - Vector3.up * 0.4f, speed, phase >= 3 ? 70f : 50f);
+                SoundBank.PlayAt("swing", orbs[i].transform.position, 0.8f, 1.7f, 0.5f);
+            }
+        }
+    }
+
+    /// <summary>Où une orbe tenue flotte (autour de la main gauche levée).</summary>
+    public Vector3 OrbHoldPoint(int i, int n)
+    {
+        Vector3 hand = lowerL.position + lowerL.forward * lowerLen * K;
+        float a = i / (float)Mathf.Max(1, n) * Mathf.PI * 2f + Time.time * 3.2f;
+        Vector3 r = transform.right * Mathf.Cos(a) + Vector3.up * Mathf.Sin(a);
+        return hand + transform.forward * 0.25f * K + r * 0.28f * K;
+    }
+
+    /// <summary>Une orbe touche le joueur (parable : non périlleuse).</summary>
+    public HitOutcome OrbHit(Vector3 at, Vector3 dir)
+    {
+        var hit = new AttackHit { damage = 16f, posture = 10f, perilous = false, source = at - dir * 2f, knockback = Flat(dir).normalized * 6f + Vector3.up * 2f };
+        return gm.playerCombat.ReceiveAttack(hit);
+    }
+
+    // ---- rayon : il ouvre la visière et balaie le sol d'un faisceau (glisser dessous, sauter, esquiver)
+
+    void LaserEvents(float tp)
+    {
+        if (!beam) beam = KnightFX.Beam.Create(fxAdditive, haloMat);
+        Vector3 eye = EyePoint();
+        if (Cross(0.05f))
+        {
+            Warn(head, 1.35f, true, tp);
+            SoundBank.PlayAt("hum", head.position, 1f, 0.9f, 0.3f);
+            beam.Charge(eye);
+            beamSide = Random.value < 0.5f ? -1f : 1f;
+        }
+        Vector3 pp = gm.player.transform.position;
+        if (atkT < 1.35f)
+        {
+            // il cible le joueur (un fil fin trahit la visée), puis fige l'angle de départ du balayage
+            // à 1,35 m du sol : on passe dessous en glissant, ou par-dessus en sautant
+            Vector3 aimAt = pp + Vector3.up * 1.35f;
+            beam.Aim(eye, aimAt, Mathf.Clamp01(atkT / 1.3f));
+            Vector3 d = aimAt - eye;
+            float yw = Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg;
+            beamYaw0 = yw - 32f * beamSide; beamYaw1 = yw + 32f * beamSide;
+            beamPitch = -Mathf.Atan2(d.y, Flat(d).magnitude) * Mathf.Rad2Deg;
+        }
+        if (Cross(1.35f - 0.3f * tp)) Glint(true, head);
+        if (Cross(1.35f))
+        {
+            SoundBank.PlayAt("execute", eye, 0.8f, 0.6f, 0.3f);
+            SoundBank.PlayAt("hum", eye, 1f, 0.7f, 0.3f);
+            ShakeByDistance(eye, 0.3f);
+        }
+        if (atkT >= 1.35f && atkT < 2.55f)
+        {
+            float k = Mathf.SmoothStep(0f, 1f, (atkT - 1.35f) / 1.2f);
+            float yw = Mathf.LerpAngle(beamYaw0, beamYaw1, k);
+            Vector3 dir = Quaternion.Euler(beamPitch, yw, 0f) * Vector3.forward;
+            float len = 60f;
+            Vector3 end = eye + dir * len;
+            if (Physics.Raycast(eye, dir, out RaycastHit h, len, EnvMask, QueryTriggerInteraction.Ignore)) { end = h.point; len = h.distance; }
+            else if (dir.y < -0.01f) { float tg = -eye.y / dir.y; if (tg < len) { len = tg; end = eye + dir * tg; } }
+            beam.Fire(eye, end, 1f - Mathf.SmoothStep(0f, 1f, (atkT - 2.4f) / 0.15f));
+            if (Random.value < 0.6f) gm.fx.Dust(end, 2, 0.6f, 0.8f);
+            if (Random.value < 0.25f) gm.fx.Sparks(end, Vector3.up, 6, 8f, false, 0.05f);
+            // touche le joueur si le faisceau traverse sa capsule
+            if (!hitDone)
+            {
+                Vector3 a = pp + Vector3.up * 0.3f, b = pp + Vector3.up * (gm.player.Height - 0.2f);
+                if (SegSegDist(eye, end, a, b) < 0.45f)
+                {
+                    hitDone = true;
+                    DeliverHit(32f, 0f, true, Flat(dir).normalized * 10f + Vector3.up * 4f);
+                    gm.fx.Flash(pp + Vector3.up, new Color(0.4f, 0.7f, 1f), 6f, 8f, 0.3f);
+                }
+            }
+        }
+        else if (atkT >= 2.55f) beam.Stop();
+    }
+
+    Vector3 EyePoint() => head.TransformPoint(new Vector3(0f, 0.19f, 0.13f));
+
+    static float SegSegDist(Vector3 p1, Vector3 q1, Vector3 p2, Vector3 q2)
+    {
+        Vector3 d1 = q1 - p1, d2 = q2 - p2, r = p1 - p2;
+        float a = Vector3.Dot(d1, d1), e = Vector3.Dot(d2, d2), f = Vector3.Dot(d2, r);
+        float s, t;
+        float c = Vector3.Dot(d1, r), b = Vector3.Dot(d1, d2);
+        float denom = a * e - b * b;
+        s = denom > 1e-6f ? Mathf.Clamp01((b * f - c * e) / denom) : 0f;
+        t = (b * s + f) / Mathf.Max(e, 1e-6f);
+        if (t < 0f) { t = 0f; s = Mathf.Clamp01(-c / Mathf.Max(a, 1e-6f)); }
+        else if (t > 1f) { t = 1f; s = Mathf.Clamp01((b - c) / Mathf.Max(a, 1e-6f)); }
+        return ((p1 + d1 * s) - (p2 + d2 * t)).magnitude;
     }
 
     void AttackMotion(float dt, float tp)
@@ -639,35 +940,55 @@ public class KnightBoss : BossBase
         Vector3 f = transform.forward;
         switch (atk)
         {
-            case Atk.Slash: Lunge(f, t, 0.78f, 1.0f, 0.8f, dt, tp); break;
+            case Atk.Slash: Lunge(f, t, 0.78f, 1.0f, 0.5f * K, dt, tp); break;
             case Atk.Combo:
-                Lunge(f, t, 0.66f, 0.82f, 0.45f, dt, tp);
-                Lunge(f, t, 1.18f, 1.34f, 0.4f, dt, tp);
-                Lunge(f, t, 2.18f, 2.34f, 0.9f, dt, tp);
+                Lunge(f, t, 0.66f, 0.82f, 0.3f * K, dt, tp);
+                Lunge(f, t, 1.18f, 1.34f, 0.3f * K, dt, tp);
+                Lunge(f, t, 2.18f, 2.34f, 0.6f * K, dt, tp);
                 break;
             case Atk.Thrust:
                 if (lungeDist > 0f) Lunge(lungeDir, t, 0.88f, 1.12f, lungeDist, dt, tp);
                 break;
-            case Atk.Leap:
-                if (t >= 0.6f && t <= 1.3f)
+            case Atk.Leap: Jump(t, 0.6f, 1.3f); break;
+            case Atk.Bound: Jump(t, 0.8f, 2.05f); break;
+            case Atk.Grab: Lunge(f, t, 0.7f, 0.88f, 0.6f * K, dt, tp); break;
+            case Atk.Wave: Lunge(f, t, 0.85f, 1.0f, 0.3f * K, dt, tp); break;
+            case Atk.Kick: Lunge(f, t, 0.55f, 0.72f, 0.25f * K, dt, tp); break;
+            case Atk.Spin:
+            {
+                // demi-tour éclair vers le joueur, l'épée en avant
+                if (Cross(0.3f))
                 {
-                    float k = Mathf.Clamp01((t - 0.6f) / 0.7f);
-                    Vector3 p = Vector3.Lerp(leapFrom, leapTo, Mathf.SmoothStep(0f, 1f, k));
-                    transform.position = new Vector3(p.x, transform.position.y, p.z);
-                    rootY = 4f * 2.1f * k * (1f - k);
+                    Vector3 toP = Flat(gm.player.transform.position - transform.position);
+                    spinFrom = yaw; spinTo = Mathf.Atan2(toP.x, toP.z) * Mathf.Rad2Deg;
                 }
-                else rootY = 0f;
+                if (t >= 0.3f && t <= 0.7f) yaw = Mathf.LerpAngle(spinFrom, spinTo, Mathf.SmoothStep(0f, 1f, (t - 0.3f) / 0.4f));
                 break;
-            case Atk.Grab: Lunge(f, t, 0.7f, 0.88f, 1.2f, dt, tp); break;
-            case Atk.Wave: Lunge(f, t, 0.85f, 1.0f, 0.5f, dt, tp); break;
+            }
             case Atk.Backstep:
             {
-                float v = Mathf.Sin(Mathf.Clamp01((t - 0.1f) / 0.5f) * Mathf.PI) * 6.5f;
+                float v = Mathf.Sin(Mathf.Clamp01((t - 0.1f) / 0.5f) * Mathf.PI) * 3.4f * K;
                 Vector3 back = -f;
-                if (!Physics.SphereCast(transform.position + Vector3.up * 1.2f, 0.45f, back, out _, 1.2f, EnvMask, QueryTriggerInteraction.Ignore))
+                if (!Physics.SphereCast(transform.position + Vector3.up * 1.2f * K, 0.4f * K, back, out _, 0.6f * K, EnvMask, QueryTriggerInteraction.Ignore))
                     transform.position += back * v * dt * tp;
                 break;
             }
+        }
+    }
+
+    void Jump(float t, float a, float b)
+    {
+        if (t >= a && t <= b)
+        {
+            float k = Mathf.Clamp01((t - a) / (b - a));
+            Vector3 p = Vector3.Lerp(leapFrom, leapTo, Mathf.SmoothStep(0f, 1f, k));
+            transform.position = new Vector3(p.x, transform.position.y, p.z);
+            rootY = 4f * leapHeight * k * (1f - k);
+        }
+        else
+        {
+            if (rootY > 0f && t > b) { Vector3 p = transform.position; p.x = leapTo.x; p.z = leapTo.z; transform.position = p; }
+            rootY = 0f;
         }
     }
 
@@ -675,29 +996,29 @@ public class KnightBoss : BossBase
     {
         if (t < a || t > b) return;
         float speed = distance / (b - a) * Mathf.PI * 0.5f * Mathf.Sin((t - a) / (b - a) * Mathf.PI);
-        if (Physics.SphereCast(transform.position + Vector3.up * 1.2f, 0.45f, dir, out _, 0.9f, EnvMask, QueryTriggerInteraction.Ignore)) return;
+        if (Physics.SphereCast(transform.position + Vector3.up * 1.2f * K, 0.4f * K, dir, out _, 0.5f * K, EnvMask, QueryTriggerInteraction.Ignore)) return;
         // pas de recouvrement avec le joueur : il s'arrête au contact
         Vector3 toP = Flat(gm.player.transform.position - transform.position);
-        if (toP.magnitude < 1.0f && Vector3.Dot(toP, dir) > 0f) return;
+        if (toP.magnitude < 0.6f * K && Vector3.Dot(toP, dir) > 0f) return;
         transform.position += dir * speed * dt * tp;
     }
 
-    // ---- empoignade (phase 3)
+    // ---- empoignade (phase 3) : il ramasse le joueur et le serre devant son cœur
 
     void TryGrab()
     {
         if (motorDodging()) return;
-        Vector3 lp = transform.InverseTransformPoint(gm.player.transform.position);
+        Vector3 lp = Local(gm.player.transform.position);
         var pc = gm.playerCombat;
         if (pc.cstate == PlayerCombat.CState.Dead || pc.cstate == PlayerCombat.CState.Execute) return;
-        if (Mathf.Abs(lp.x) < 0.7f && lp.z > 0.2f && lp.z < 2.0f && lp.y < 1.2f && lp.y > -0.5f)
+        if (Mathf.Abs(lp.x) < 0.45f && lp.z > 0.25f && lp.z < 1.5f && lp.y < 0.55f && lp.y > -0.2f)
         {
             caught = true;
             gm.player.BeginLock();
             gm.hud.ClearWarnings();
-            SoundBank.Play2D("block", 1f, 0.6f);
+            SoundBank.Play2D("block", 1f, 0.5f);
             gm.Hitstop(0.08f);
-            gm.player.camFX.Shake(0.4f);
+            gm.player.camFX.Shake(0.5f);
         }
     }
 
@@ -709,9 +1030,9 @@ public class KnightBoss : BossBase
 
     void HoldPlayer()
     {
-        // le joueur est soulevé à bout de bras, face au cœur
-        Vector3 hand = lowerL.position + lowerL.forward * lowerLen;
-        Vector3 want = hand - Vector3.up * 1.5f + transform.forward * 0.15f;
+        // le joueur est soulevé dans le poing, face au cœur
+        Vector3 hand = lowerL.position + lowerL.forward * lowerLen * K;
+        Vector3 want = hand - Vector3.up * 1.4f + transform.forward * 0.1f * K;
         Vector3 p = Vector3.Lerp(gm.player.transform.position, want, 1f - Mathf.Exp(-12f * Time.deltaTime));
         gm.player.transform.position = p;
         gm.player.LookToward(heartBone.position, 6f, Time.deltaTime);
@@ -730,10 +1051,10 @@ public class KnightBoss : BossBase
             {
                 damage = 34f, posture = 0f, perilous = true,
                 source = hips.position,
-                knockback = transform.forward * 13f + Vector3.up * 6f,
+                knockback = transform.forward * 16f + Vector3.up * 7f,
             };
             gm.playerCombat.ReceiveAttack(hit);
-            Burst(heartBone.position + transform.forward * 0.5f, false);
+            Burst(heartBone.position + transform.forward * 0.3f * K, 0.25f);
         }
     }
 
@@ -742,30 +1063,30 @@ public class KnightBoss : BossBase
     void Nova(float radius, bool damage)
     {
         Vector3 c = transform.position + Vector3.up * 0.1f;
-        BlueRing(c, radius, 0.45f);
-        gm.fx.Flash(heartBone.position, new Color(0.35f, 0.65f, 1f), 8f, 14f, 0.5f);
-        SoundBank.PlayAt("impact", c, 1f, 1.25f, 0.6f);
-        ShakeByDistance(c, 0.45f);
+        BlueRing(c, radius, 0.5f);
+        gm.fx.Flash(heartBone.position, new Color(0.35f, 0.65f, 1f), 10f, radius * 1.5f, 0.5f);
+        SoundBank.PlayAt("impact", c, 1f, 1.0f, 0.4f);
+        ShakeByDistance(c, 0.6f);
         Vector3 pp = gm.player.transform.position;
         Vector3 d = Flat(pp - transform.position);
-        if (damage && d.magnitude < radius && pp.y < 3.2f)
-            DeliverHit(28f, 0f, true, d.normalized * 12f + Vector3.up * 5f);
+        if (damage && d.magnitude < radius && pp.y < 4.5f)
+            DeliverHit(30f, 0f, true, d.normalized * 14f + Vector3.up * 6f);
         else if (!damage && d.magnitude < radius)
-            gm.player.AddImpulse(d.normalized * 10f + Vector3.up * 4f);
+            gm.player.AddImpulse(d.normalized * 12f + Vector3.up * 5f);
     }
 
     void LaunchWave()
     {
         if (!wave) wave = KnightWave.Create(fxAdditive);
-        wave.Launch(this, transform.position + transform.forward * 1.2f, transform.forward, 15f, 1.5f);
-        SoundBank.PlayAt("impact", weaponTip.position, 0.9f, 1.4f, 0.6f);
-        gm.fx.Flash(weaponTip.position, new Color(0.35f, 0.65f, 1f), 5f, 8f, 0.3f);
+        wave.Launch(this, transform.position + transform.forward * 1.0f * K, transform.forward, 24f, 1.7f, 2.2f);
+        SoundBank.PlayAt("impact", weaponTip.position, 1f, 1.1f, 0.4f);
+        gm.fx.Flash(weaponTip.position, new Color(0.35f, 0.65f, 1f), 6f, 14f, 0.3f);
     }
 
     /// <summary>Appelé par la vague quand elle traverse le joueur.</summary>
     public void WaveHit(Vector3 dir)
     {
-        DeliverHit(24f, 0f, true, dir * 9f + Vector3.up * 4f);
+        DeliverHit(26f, 0f, true, dir * 10f + Vector3.up * 4f);
     }
 
     void BlueRing(Vector3 c, float radius, float duration)
@@ -784,46 +1105,45 @@ public class KnightBoss : BossBase
             broken++;
             if (!b.gameObject.activeSelf) continue;
             if (Application.isPlaying && gm != null && mode != Mode.Dormant)
-                gm.fx.Debris(b.position, 4, 5f, 0.05f);
+                gm.fx.Debris(b.position, 6, 8f, 0.2f);
             b.gameObject.SetActive(false);
         }
     }
 
-    void Burst(Vector3 pos, bool big)
+    void Burst(Vector3 pos, float scale)
     {
-        PetalBurst.Spawn(pos, petalMat, flakeMat, haloMat, big ? 1f : 0.25f);
+        PetalBurst.Spawn(pos, petalMat, flakeMat, haloMat, scale);
     }
 
-    // ================================================================== poses (repère racine)
+    // ================================================================== poses (repère racine, unités du modèle)
 
-    static float S(float t, float a, float b) => Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((t - a) / (b - a)));
     static float L(float t, float a, float b) => Mathf.Clamp01((t - a) / (b - a));
 
     KPose IdlePose()
     {
         float tt = Time.time;
-        float b = Mathf.Sin(tt * 1.6f);
-        float walk = Mathf.Clamp01(Flat(moveVel).magnitude / 2.5f);
-        float sway = Mathf.Sin(tt * 4.2f) * walk;
+        float b = Mathf.Sin(tt * 1.3f);
+        float walk = Mathf.Clamp01(Flat(moveVel).magnitude / Mathf.Max(1f, walkSpeed[Mathf.Clamp(phase - 1, 0, 2)]));
+        float sway = Mathf.Sin(tt * 3.2f) * walk;
         var p = new KPose
         {
             hipsY = -0.07f + b * 0.008f - walk * 0.03f,
             torsoPitch = 9f + b * 1.0f + walk * 5f,
-            torsoYaw = -12f + sway * 4f,
+            torsoYaw = -8f + sway * 4f,
             torsoRoll = sway * 2f,
-            headPitch = 4f,
-            handR = new Vector3(0.33f, 1.06f + b * 0.01f, 0.30f),
-            weaponDir = new Vector3(-0.3f, -0.42f, 1f),
-            handL = new Vector3(-0.33f, 1.12f, 0.12f - sway * 0.08f),
+            headPitch = 8f,
+            handR = new Vector3(0.40f, 1.00f + b * 0.01f, 0.22f),
+            weaponDir = new Vector3(0.15f, -0.55f, 1f),
+            handL = new Vector3(-0.36f, 1.10f, 0.12f - sway * 0.08f),
         };
         if (phase >= 3)
         {
-            // phase 3 : plus voûté, plus nerveux, l'épée traîne
+            // phase 3 : plus voûté, plus nerveux, l'épée traîne au sol
             p.torsoPitch += 6f;
             p.torsoRoll += Mathf.Sin(tt * 11f) * 0.8f;
-            p.handR = new Vector3(0.4f, 0.98f, 0.12f);
-            p.weaponDir = new Vector3(0.15f, -0.55f, 1f);
-            p.handL = new Vector3(-0.38f, 1.25f, 0.35f);
+            p.handR = new Vector3(0.40f, 0.98f, 0.18f);
+            p.weaponDir = new Vector3(0.2f, -0.55f, 1f);
+            p.handL = new Vector3(-0.34f, 1.2f, 0.35f);
         }
         return p;
     }
@@ -847,23 +1167,28 @@ public class KnightBoss : BossBase
         };
         if (planted)
         {
-            p.handR = new Vector3(0.04f, 1.18f, 0.55f); p.weaponDir = new Vector3(0f, -1f, 0.08f);
-            p.handL = new Vector3(-0.06f, 1.24f, 0.52f);
+            // agenouillé, les deux mains sur le pommeau de l'épée plantée
+            p.handR = new Vector3(0.04f, 1.35f, 0.55f); p.weaponDir = new Vector3(0f, -1f, 0.08f);
+            p.handL = new Vector3(-0.06f, 1.42f, 0.52f);
         }
         else
         {
-            p.handR = new Vector3(0.5f, 0.62f, 0.32f); p.weaponDir = new Vector3(0.6f, -0.55f, 0.55f);
+            p.handR = new Vector3(0.5f, 0.62f, 0.32f); p.weaponDir = new Vector3(0.6f, -0.3f, 0.55f);
             p.handL = new Vector3(-0.34f, 0.28f, 0.42f);
         }
         return p;
     }
 
+    /// <summary>Effondré sur les genoux, assis sur les talons, buste penché : le cœur est à hauteur d'homme.</summary>
     KPose StaggerPose()
     {
-        var p = KneelPose(false);
-        p.torsoPitch = 30f;
-        p.headPitch = 28f;
-        return p;
+        return new KPose
+        {
+            hipsY = -0.92f, hipsZ = -0.05f, torsoPitch = 48f, headPitch = 26f,
+            handR = new Vector3(0.5f, 0.45f, 0.45f), weaponDir = new Vector3(0.3f, -0.15f, 1f),
+            handL = new Vector3(-0.42f, 0.15f, 0.55f),
+            footR = new Vector3(0.2f, ankleHeight, -0.12f), footL = new Vector3(-0.2f, ankleHeight, -0.16f), footW = 1f,
+        };
     }
 
     // clés : (temps, pose, accélère vers la clé ?)
@@ -894,66 +1219,94 @@ public class KnightBoss : BossBase
         {
             hipsY = hipsY, hipsZ = hipsZ, torsoPitch = pitch, torsoYaw = yaw, headPitch = headPitch,
             handR = handR, weaponDir = wd, twoHand = twoHand,
-            handL = handL == default ? new Vector3(-0.34f, 1.15f, 0.1f) : handL,
+            handL = handL == default ? new Vector3(-0.38f, 1.1f, 0.1f) : handL,
         };
     }
 
     static KPose Feet(KPose p, Vector3 r, Vector3 l, float w) { p.footR = r; p.footL = l; p.footW = w; return p; }
 
-    Key[] kSlash, kCombo, kThrust, kLeap, kKick, kNova, kGrab, kGrabHold, kWave, kBack;
+    Key[] kSlash, kCombo, kThrust, kLeap, kKick, kNova, kGrab, kGrabHold, kWave, kBack, kBound, kOrbs, kLaser, kSpin;
 
+    // Toutes les poses visent le sol devant lui : le joueur est petit, un coup horizontal à hauteur d'épaule passerait au-dessus.
     void BuildKeys()
     {
-        var slashWind = P(-0.06f, 0f, -4f, -38f, 0f, new Vector3(0.42f, 2.05f, -0.12f), new Vector3(0.25f, 0.55f, -0.8f), 1f);
+        var slashWind = P(-0.06f, 0f, -4f, -38f, 0f, new Vector3(0.42f, 2.05f, -0.12f), new Vector3(0.25f, 0.55f, -0.8f), 0f, new Vector3(-0.36f, 1.25f, 0.05f));
         var slashWind2 = slashWind; slashWind2.handR.y += 0.05f; slashWind2.torsoYaw -= 4f;
-        var slashMid = P(-0.15f, 0.08f, 12f, -5f, 6f, new Vector3(0.18f, 1.55f, 0.72f), new Vector3(-0.3f, 0.1f, 1f), 1f);
-        var slashEnd = P(-0.22f, 0.12f, 24f, 28f, 12f, new Vector3(-0.3f, 0.92f, 0.58f), new Vector3(-0.55f, -0.6f, 0.6f), 1f);
+        var slashMid = P(-0.2f, 0.1f, 22f, -5f, 10f, new Vector3(0.2f, 1.12f, 0.72f), new Vector3(-0.25f, -0.6f, 1f), 0f, new Vector3(-0.38f, 1.1f, 0.15f));
+        var slashEnd = P(-0.26f, 0.12f, 30f, 25f, 16f, new Vector3(-0.05f, 0.98f, 0.55f), new Vector3(-0.6f, -0.55f, 0.45f), 0f, new Vector3(-0.42f, 1.05f, 0f));
         kSlash = new[] { new Key(0f, IDLE), new Key(0.7f, slashWind), new Key(0.8f, slashWind2), new Key(0.92f, slashMid, true), new Key(1.02f, slashEnd), new Key(1.35f, slashEnd), new Key(2.0f, IDLE) };
 
-        var hWindR = P(-0.1f, 0f, 6f, -45f, 2f, new Vector3(0.55f, 1.45f, -0.15f), new Vector3(0.85f, 0.1f, -0.5f), 1f);
-        var hMid = P(-0.14f, 0.05f, 10f, 0f, 6f, new Vector3(0.0f, 1.35f, 0.65f), new Vector3(0f, -0.05f, 1f), 1f);
-        var hEndL = P(-0.14f, 0.05f, 10f, 45f, 6f, new Vector3(-0.55f, 1.3f, 0.2f), new Vector3(-0.9f, -0.1f, -0.3f), 1f);
-        var hWindL = P(-0.1f, 0f, 6f, 40f, 4f, new Vector3(-0.45f, 1.55f, 0.0f), new Vector3(-0.85f, 0.15f, -0.4f), 0f, new Vector3(-0.35f, 1.1f, -0.1f));
-        var hMid2 = P(-0.14f, 0.05f, 10f, 0f, 6f, new Vector3(0.1f, 1.4f, 0.7f), new Vector3(0.05f, 0f, 1f), 0f, new Vector3(-0.45f, 1.2f, -0.05f));
-        var hEndR = P(-0.12f, 0.05f, 8f, -40f, 6f, new Vector3(0.6f, 1.35f, 0.15f), new Vector3(0.9f, -0.05f, -0.35f), 0f, new Vector3(-0.45f, 1.25f, 0.1f));
-        var over = P(0f, -0.05f, -10f, -6f, -5f, new Vector3(0.12f, 2.25f, -0.05f), new Vector3(0.05f, 0.45f, -0.9f), 1f);
+        var hWindR = P(-0.14f, 0f, 18f, -45f, 8f, new Vector3(0.58f, 1.18f, 0.0f), new Vector3(0.85f, -0.25f, -0.45f), 0f, new Vector3(-0.36f, 1.1f, 0.1f));
+        var hMid = P(-0.24f, 0.08f, 30f, 0f, 14f, new Vector3(0.08f, 0.92f, 0.7f), new Vector3(0f, -0.42f, 1f), 0f, new Vector3(-0.36f, 1.05f, 0.15f));
+        var hEndL = P(-0.24f, 0.08f, 28f, 42f, 14f, new Vector3(-0.22f, 1.0f, 0.5f), new Vector3(-0.9f, -0.3f, 0.15f), 0f, new Vector3(-0.45f, 1.15f, -0.1f));
+        var hWindL = P(-0.14f, 0f, 18f, 40f, 8f, new Vector3(-0.22f, 1.25f, 0.28f), new Vector3(-0.85f, -0.2f, -0.4f), 0f, new Vector3(-0.45f, 1.1f, -0.1f));
+        var hMid2 = P(-0.24f, 0.08f, 30f, 0f, 14f, new Vector3(0.12f, 0.92f, 0.72f), new Vector3(0.05f, -0.42f, 1f), 0f, new Vector3(-0.4f, 1.05f, 0.05f));
+        var hEndR = P(-0.22f, 0.06f, 26f, -40f, 12f, new Vector3(0.55f, 1.0f, 0.35f), new Vector3(0.9f, -0.3f, 0.1f), 0f, new Vector3(-0.42f, 1.15f, 0.1f));
+        var over = P(0f, -0.05f, -10f, -6f, -5f, new Vector3(0.12f, 2.2f, -0.05f), new Vector3(0.05f, 0.45f, -0.9f), 1f);
         var over2 = over; over2.handR.y += 0.04f; over2.torsoPitch -= 3f;
-        var overHit = P(-0.25f, 0.15f, 30f, 0f, 16f, new Vector3(0.05f, 0.8f, 0.8f), new Vector3(0f, -0.62f, 0.8f), 1f);
+        var overHit = P(-0.3f, 0.15f, 32f, 0f, 18f, new Vector3(0.05f, 0.98f, 0.72f), new Vector3(0f, -0.5f, 0.85f), 1f);
         kCombo = new[] { new Key(0f, IDLE), new Key(0.62f, hWindR), new Key(0.78f, hMid, true), new Key(0.9f, hEndL), new Key(1.15f, hWindL), new Key(1.30f, hMid2, true),
                          new Key(1.42f, hEndR), new Key(1.75f, over), new Key(2.15f, over2), new Key(2.30f, overHit, true), new Key(2.6f, overHit), new Key(3.2f, IDLE) };
 
-        var thWind = P(-0.25f, -0.1f, 10f, -42f, 5f, new Vector3(0.36f, 1.22f, -0.35f), new Vector3(-0.05f, 0.05f, 1f), 1f);
-        var thHit = P(-0.3f, 0.2f, 18f, 12f, 8f, new Vector3(0.08f, 1.42f, 1.0f), new Vector3(0f, 0f, 1f), 1f);
+        var thWind = P(-0.25f, -0.1f, 12f, -40f, 8f, new Vector3(0.36f, 1.2f, -0.3f), new Vector3(-0.05f, -0.15f, 1f), 1f);
+        var thHit = P(-0.32f, 0.2f, 24f, 10f, 14f, new Vector3(0.1f, 1.12f, 0.78f), new Vector3(0f, -0.42f, 1f), 1f);
         kThrust = new[] { new Key(0f, IDLE), new Key(0.85f, thWind), new Key(1.08f, thHit, true), new Key(1.45f, thHit), new Key(2.2f, IDLE) };
 
-        var crouch = Feet(P(-0.38f, 0f, 25f, 0f, -10f, new Vector3(0.15f, 2.1f, -0.2f), new Vector3(0f, 0.3f, -0.95f), 1f), new Vector3(0.18f, ankleHeight, 0.05f), new Vector3(-0.18f, ankleHeight, -0.05f), 0.6f);
-        var air = Feet(P(0f, 0f, -15f, 0f, -5f, new Vector3(0.1f, 2.35f, 0.0f), new Vector3(0f, 0.6f, -0.8f), 1f), new Vector3(0.17f, 0.45f, 0.15f), new Vector3(-0.17f, 0.35f, -0.2f), 1f);
-        var land = Feet(P(-0.45f, 0.05f, 35f, 0f, 20f, new Vector3(0.05f, 0.85f, 0.75f), new Vector3(0f, -0.85f, 0.5f), 1f), new Vector3(0.18f, ankleHeight, 0.25f), new Vector3(-0.18f, ankleHeight, -0.2f), 1f);
+        var crouch = Feet(P(-0.38f, 0f, 25f, 0f, -10f, new Vector3(0.18f, 1.9f, -0.2f), new Vector3(0f, 0.3f, -0.95f), 1f), new Vector3(0.18f, ankleHeight, 0.05f), new Vector3(-0.18f, ankleHeight, -0.05f), 0.6f);
+        var air = Feet(P(0f, 0f, -15f, 0f, -5f, new Vector3(0.1f, 2.3f, 0.0f), new Vector3(0f, 0.6f, -0.8f), 1f), new Vector3(0.17f, 0.45f, 0.15f), new Vector3(-0.17f, 0.35f, -0.2f), 1f);
+        var land = Feet(P(-0.5f, 0.08f, 38f, 0f, 20f, new Vector3(0.05f, 0.85f, 0.68f), new Vector3(0f, -0.5f, 0.8f), 1f), new Vector3(0.18f, ankleHeight, 0.25f), new Vector3(-0.18f, ankleHeight, -0.2f), 1f);
         kLeap = new[] { new Key(0f, IDLE), new Key(0.5f, crouch), new Key(0.75f, air), new Key(1.12f, air), new Key(1.3f, land, true), new Key(1.8f, land), new Key(2.7f, IDLE) };
 
-        var kickWind = Feet(P(-0.02f, -0.05f, -8f, -10f, 4f, new Vector3(0.45f, 1.25f, -0.1f), new Vector3(0.3f, -0.5f, 0.8f), 0f, new Vector3(-0.4f, 1.35f, 0.0f)),
-                            new Vector3(0.17f, 0.55f, 0.05f), new Vector3(-0.17f, ankleHeight, 0.05f), 1f);
-        var kickHit = Feet(P(-0.04f, -0.1f, -15f, -5f, 6f, new Vector3(0.45f, 1.2f, -0.15f), new Vector3(0.3f, -0.5f, 0.8f), 0f, new Vector3(-0.45f, 1.4f, -0.05f)),
-                           new Vector3(0.12f, 0.65f, 0.85f), new Vector3(-0.17f, ankleHeight, 0.05f), 1f);
-        kKick = new[] { new Key(0f, IDLE), new Key(0.42f, kickWind), new Key(0.55f, kickHit, true), new Key(0.75f, kickHit), new Key(1.25f, IDLE) };
+        // grand bond : accroupi, il s'élance, retombe un genou à terre et reste bas un moment (fenêtre pour frapper l'épaule ou la tête)
+        var bCrouch = Feet(P(-0.45f, -0.05f, 30f, 0f, -18f, new Vector3(0.45f, 0.9f, 0.2f), new Vector3(0.2f, -0.5f, 0.85f), 0f, new Vector3(-0.38f, 0.55f, 0.45f)),
+                           new Vector3(0.2f, ankleHeight, 0.1f), new Vector3(-0.2f, ankleHeight, -0.15f), 0.7f);
+        var bAir = Feet(P(0f, 0f, -18f, 0f, -12f, new Vector3(0.5f, 1.5f, -0.25f), new Vector3(0.3f, -0.3f, -0.9f), 0f, new Vector3(-0.55f, 1.6f, -0.1f)),
+                        new Vector3(0.17f, 0.5f, 0.2f), new Vector3(-0.17f, 0.3f, -0.25f), 1f);
+        var bFall = Feet(P(-0.05f, 0f, 10f, 0f, 10f, new Vector3(0.55f, 1.85f, 0.1f), new Vector3(0.2f, 0.4f, -0.9f), 0f, new Vector3(-0.55f, 1.4f, 0.2f)),
+                         new Vector3(0.17f, 0.25f, 0.25f), new Vector3(-0.17f, 0.2f, -0.1f), 1f);
+        var bLand = Feet(P(-0.78f, 0.1f, 42f, 0f, 26f, new Vector3(0.45f, 0.75f, 0.55f), new Vector3(0.4f, -0.55f, 0.6f), 0f, new Vector3(-0.35f, 0.25f, 0.7f)),
+                         new Vector3(0.2f, ankleHeight, 0.35f), new Vector3(-0.2f, ankleHeight, -0.42f), 1f);
+        kBound = new[] { new Key(0f, IDLE), new Key(0.7f, bCrouch), new Key(0.95f, bAir), new Key(1.75f, bFall), new Key(2.05f, bLand, true), new Key(3.4f, bLand), new Key(4.4f, IDLE) };
+
+        var kickWind = Feet(P(-0.02f, -0.05f, -6f, -8f, 8f, new Vector3(0.42f, 1.08f, 0.15f), new Vector3(0.2f, -0.5f, 0.85f), 0f, new Vector3(-0.42f, 1.25f, 0.0f)),
+                            new Vector3(0.15f, 0.6f, 0.45f), new Vector3(-0.17f, ankleHeight, -0.05f), 1f);
+        var kickHit = Feet(P(-0.12f, 0.05f, 12f, -4f, 16f, new Vector3(0.45f, 1.0f, 0.2f), new Vector3(0.2f, -0.5f, 0.85f), 0f, new Vector3(-0.42f, 1.15f, 0.1f)),
+                           new Vector3(0.15f, ankleHeight, 0.62f), new Vector3(-0.17f, ankleHeight, -0.05f), 1f);
+        kKick = new[] { new Key(0f, IDLE), new Key(0.55f, kickWind), new Key(0.72f, kickHit, true), new Key(1.0f, kickHit), new Key(1.5f, IDLE) };
 
         var novaCharge = P(-0.3f, 0f, -28f, 0f, -30f, new Vector3(0.7f, 1.4f, -0.2f), new Vector3(0.6f, -0.6f, -0.3f), 0f, new Vector3(-0.7f, 1.45f, -0.2f));
-        var novaHit = P(-0.35f, 0.05f, 20f, 0f, 15f, new Vector3(0.6f, 1.0f, 0.4f), new Vector3(0.5f, -0.8f, 0.3f), 0f, new Vector3(-0.6f, 0.9f, 0.4f));
+        var novaHit = P(-0.35f, 0.05f, 20f, 0f, 15f, new Vector3(0.55f, 0.95f, 0.35f), new Vector3(0.5f, -0.45f, 0.4f), 0f, new Vector3(-0.55f, 0.95f, 0.35f));
         kNova = new[] { new Key(0f, IDLE), new Key(1.1f, novaCharge), new Key(1.35f, novaHit, true), new Key(1.8f, novaHit), new Key(2.5f, IDLE) };
 
-        var grabWind = P(-0.15f, -0.05f, 10f, -30f, 4f, new Vector3(0.4f, 1.1f, 0.1f), new Vector3(0.4f, -0.5f, 0.7f), 0f, new Vector3(-0.55f, 1.5f, -0.3f));
-        var grabReach = P(-0.18f, 0.2f, 18f, 25f, 8f, new Vector3(0.45f, 1.05f, 0.1f), new Vector3(0.4f, -0.5f, 0.7f), 0f, new Vector3(-0.05f, 1.55f, 0.95f));
-        var grabLift = P(-0.1f, 0.1f, -5f, 20f, -10f, new Vector3(0.5f, 1.05f, 0.05f), new Vector3(0.4f, -0.6f, 0.6f), 0f, new Vector3(-0.05f, 1.85f, 0.7f));
+        var grabWind = P(-0.15f, -0.05f, 10f, -30f, 8f, new Vector3(0.45f, 1.0f, 0.15f), new Vector3(0.3f, -0.5f, 0.75f), 0f, new Vector3(-0.6f, 1.5f, -0.2f));
+        var grabReach = P(-0.3f, 0.18f, 45f, 22f, 24f, new Vector3(0.45f, 0.85f, 0.25f), new Vector3(0.3f, -0.4f, 0.75f), 0f, new Vector3(-0.05f, 0.7f, 0.85f));
+        var grabLift = P(-0.1f, 0.1f, -5f, 20f, -10f, new Vector3(0.48f, 1.05f, 0.15f), new Vector3(0.3f, -0.5f, 0.7f), 0f, new Vector3(-0.05f, 1.8f, 0.62f));
         kGrab = new[] { new Key(0f, IDLE), new Key(0.65f, grabWind), new Key(0.85f, grabReach, true), new Key(1.3f, grabReach), new Key(2.3f, IDLE) };
         kGrabHold = new[] { new Key(0f, IDLE), new Key(0.65f, grabWind), new Key(0.85f, grabReach, true), new Key(1.2f, grabLift), new Key(1.85f, grabLift), new Key(1.95f, grabReach, true), new Key(2.9f, IDLE) };
 
-        var wWind = P(-0.2f, 0f, 8f, -50f, 4f, new Vector3(0.55f, 1.0f, -0.2f), new Vector3(0.8f, -0.3f, -0.5f), 1f);
-        var wMid = P(-0.28f, 0.1f, 18f, 0f, 10f, new Vector3(0.0f, 0.9f, 0.7f), new Vector3(0f, -0.25f, 1f), 1f);
-        var wEnd = P(-0.28f, 0.1f, 18f, 45f, 10f, new Vector3(-0.55f, 0.95f, 0.2f), new Vector3(-0.9f, -0.2f, -0.3f), 1f);
+        var wWind = P(-0.2f, 0f, 14f, -50f, 8f, new Vector3(0.55f, 1.1f, -0.05f), new Vector3(0.8f, -0.35f, -0.5f), 0f, new Vector3(-0.38f, 1.1f, 0.1f));
+        var wMid = P(-0.3f, 0.1f, 28f, 0f, 14f, new Vector3(0.05f, 0.88f, 0.7f), new Vector3(0f, -0.5f, 1f), 0f, new Vector3(-0.4f, 1.05f, 0.1f));
+        var wEnd = P(-0.3f, 0.1f, 26f, 45f, 14f, new Vector3(-0.22f, 1.0f, 0.5f), new Vector3(-0.9f, -0.3f, 0.15f), 0f, new Vector3(-0.45f, 1.1f, -0.05f));
         kWave = new[] { new Key(0f, IDLE), new Key(0.7f, wWind), new Key(0.95f, wMid, true), new Key(1.05f, wEnd), new Key(1.5f, wEnd), new Key(2.1f, IDLE) };
 
-        var hop = P(-0.12f, -0.1f, 2f, -12f, 4f, new Vector3(0.38f, 1.2f, 0.15f), new Vector3(-0.2f, -0.3f, 1f), 0f);
-        kBack = new[] { new Key(0f, IDLE), new Key(0.25f, hop), new Key(0.85f, IDLE) };
+        var hop = P(-0.12f, -0.1f, 2f, -12f, 4f, new Vector3(0.4f, 1.05f, 0.15f), new Vector3(0.2f, -0.5f, 1f), 0f);
+        kBack = new[] { new Key(0f, IDLE), new Key(0.25f, hop), new Key(0.9f, IDLE) };
+
+        // orbes : la main gauche se lève devant le cœur, puis se tend vers le joueur
+        var orbCharge = P(-0.12f, 0f, -12f, 0f, -4f, new Vector3(0.45f, 1.02f, 0.1f), new Vector3(0.2f, -0.5f, 0.85f), 0f, new Vector3(-0.15f, 1.62f, 0.5f));
+        var orbThrow = P(-0.15f, 0.05f, 8f, 0f, 6f, new Vector3(0.45f, 1.02f, 0.12f), new Vector3(0.2f, -0.5f, 0.85f), 0f, new Vector3(-0.05f, 1.55f, 0.78f));
+        kOrbs = new[] { new Key(0f, IDLE), new Key(0.5f, orbCharge), new Key(1.3f, orbCharge), new Key(1.45f, orbThrow, true), new Key(2.2f, orbThrow), new Key(2.9f, IDLE) };
+
+        // rayon : il se cabre, puis penche la tête pour balayer le sol
+        var lzCharge = P(-0.12f, -0.05f, -14f, 0f, -16f, new Vector3(0.42f, 1.02f, 0.1f), new Vector3(0.2f, -0.5f, 0.85f), 0f, new Vector3(-0.4f, 1.3f, 0.25f));
+        var lzFire = P(-0.18f, 0f, 6f, 0f, 4f, new Vector3(0.45f, 1.02f, 0.12f), new Vector3(0.2f, -0.5f, 0.85f), 0f, new Vector3(-0.42f, 1.3f, 0.3f));
+        kLaser = new[] { new Key(0f, IDLE), new Key(0.9f, lzCharge), new Key(1.35f, lzFire, true), new Key(2.55f, lzFire), new Key(3.7f, IDLE) };
+
+        // demi-tour éclair, l'épée rase le sol
+        var spWind = P(-0.18f, 0f, 16f, -50f, 8f, new Vector3(0.6f, 1.12f, -0.1f), new Vector3(0.85f, -0.3f, -0.45f), 0f, new Vector3(-0.36f, 1.1f, 0.1f));
+        var spMid = P(-0.26f, 0.08f, 28f, 0f, 14f, new Vector3(0.1f, 0.92f, 0.72f), new Vector3(0f, -0.42f, 1f), 0f, new Vector3(-0.4f, 1.05f, 0.1f));
+        var spEnd = P(-0.26f, 0.08f, 26f, 42f, 14f, new Vector3(-0.22f, 1.0f, 0.5f), new Vector3(-0.9f, -0.3f, 0.15f), 0f, new Vector3(-0.45f, 1.1f, -0.05f));
+        kSpin = new[] { new Key(0f, IDLE), new Key(0.3f, spWind), new Key(0.62f, spMid, true), new Key(0.75f, spEnd), new Key(1.05f, spEnd), new Key(1.7f, IDLE) };
     }
 
     KPose AttackPose(float t)
@@ -970,41 +1323,52 @@ public class KnightBoss : BossBase
             case Atk.Grab: return Track(t, caught ? kGrabHold : kGrab);
             case Atk.Wave: return Track(t, kWave);
             case Atk.Backstep: return Track(t, kBack);
+            case Atk.Bound: return Track(t, kBound);
+            case Atk.Orbs: return Track(t, kOrbs);
+            case Atk.Laser: return Track(t, kLaser);
+            case Atk.Spin: return Track(t, kSpin);
         }
         return IdlePose();
     }
 
-    // ================================================================== zones de coup (repère racine, sol à y = 0)
+    // ================================================================== zones de coup (repère racine, unités du modèle, sol à y = 0)
 
-    void HitSector(float centerDeg, float halfDeg, float rMin, float rMax, float yMin, float yMax, float dmg, float post, bool perilous, float knock)
+    Vector3 Local(Vector3 world) => transform.InverseTransformPoint(world);
+
+    bool HitSector(float centerDeg, float halfDeg, float rMin, float rMax, float yMin, float yMax, float dmg, float post, bool perilous, float knock)
     {
         Vector3 pp = gm.player.transform.position;
-        Vector3 lp = transform.InverseTransformPoint(pp);
+        Vector3 lp = Local(pp);
+        float tol = 0.3f / K;
         float r = new Vector2(lp.x, lp.z).magnitude;
         float a = Mathf.Atan2(lp.x, lp.z) * Mathf.Rad2Deg;
-        bool inside = r > rMin - 0.3f && r < rMax + 0.3f
+        bool inside = r > rMin - tol && r < rMax + tol
                       && Mathf.Abs(Mathf.DeltaAngle(a, centerDeg)) <= halfDeg
-                      && lp.y + gm.player.Height > yMin && lp.y < yMax;
-        if (!inside) return;
+                      && lp.y + gm.player.Height / K > yMin && lp.y < yMax;
+        if (!inside) return false;
         Vector3 away = Flat(pp - transform.position).normalized;
-        DeliverHit(dmg, post, perilous, away * knock + Vector3.up * 2.5f);
+        DeliverHit(dmg, post, perilous, away * knock + Vector3.up * 3f);
+        return true;
     }
 
     void HitBox(Vector3 min, Vector3 max, float dmg, float post, bool perilous, float knock)
     {
-        Vector3 lp = transform.InverseTransformPoint(gm.player.transform.position);
-        bool inside = lp.x > min.x - 0.3f && lp.x < max.x + 0.3f && lp.z > min.z - 0.3f && lp.z < max.z + 0.3f
-                      && lp.y + gm.player.Height > min.y && lp.y < max.y;
+        Vector3 lp = Local(gm.player.transform.position);
+        float tol = 0.3f / K;
+        bool inside = lp.x > min.x - tol && lp.x < max.x + tol && lp.z > min.z - tol && lp.z < max.z + tol
+                      && lp.y + gm.player.Height / K > min.y && lp.y < max.y;
         if (!inside) return;
-        DeliverHit(dmg, post, perilous, transform.forward * knock + Vector3.up * 3.5f);
+        DeliverHit(dmg, post, perilous, transform.forward * knock + Vector3.up * 4f);
     }
 
-    void HitCircleAt(Vector3 c, float radius, float dmg, float knock)
+    /// <summary>Disque au sol (mètres). Au-delà de maxHeight au-dessus du sol, le joueur saute par-dessus.</summary>
+    void HitCircleAt(Vector3 c, float radius, float dmg, float knock, float maxHeight, float post = 0f, bool perilous = true)
     {
         Vector3 pp = gm.player.transform.position;
         Vector3 d = Flat(pp - c);
-        if (d.magnitude > radius + 0.3f || pp.y > 2.2f) return;
-        DeliverHit(dmg, 0f, true, d.normalized * knock + Vector3.up * 4.5f);
+        if (d.magnitude > radius + 0.3f || pp.y - c.y > maxHeight) return;
+        Vector3 dir = d.sqrMagnitude > 0.01f ? d.normalized : transform.forward;
+        DeliverHit(dmg, post, perilous, dir * knock + Vector3.up * 5f);
     }
 
     void DeliverHit(float dmg, float post, bool perilous, Vector3 knockback)
@@ -1017,33 +1381,33 @@ public class KnightBoss : BossBase
     {
         float seconds = (impactAtkTime - atkT) / tp;
         gm.hud.Warn(() => src ? src.position : transform.position, seconds, perilous);
-        SoundBank.PlayAt(perilous ? "warn_peril" : "warn", src.position, perilous ? 1f : 0.85f, 1.1f, 0.7f);
+        SoundBank.PlayAt(perilous ? "warn_peril" : "warn", src.position, perilous ? 1f : 0.85f, 1.1f, 0.5f);
     }
 
     void Glint(bool perilous, Transform at = null)
     {
         Transform t = at ? at : weaponTip;
         gm.fx.Glint(t, Vector3.zero, perilous);
-        SoundBank.PlayAt("glint", t.position, 0.9f, perilous ? 0.8f : 1f, 0.4f);
+        SoundBank.PlayAt("glint", t.position, 0.9f, perilous ? 0.8f : 1f, 0.3f);
     }
 
-    void Whoosh() { SoundBank.PlayAt("swing", weaponTip.position, 1f, 0.55f, 0.7f); }
+    void Whoosh() { SoundBank.PlayAt("swing", weaponTip.position, 1f, 0.45f, 0.5f); }
 
     void GroundFX(Vector3 pos, float radius, bool big)
     {
         pos.y = 0.05f;
-        gm.fx.Debris(pos, big ? 18 : 8, big ? 8f : 5f, 0.18f);
-        gm.fx.Dust(pos, big ? 16 : 6, radius * 0.5f, 0.5f);
-        BlueRing(pos, radius, 0.35f);
-        gm.fx.Flash(pos + Vector3.up * 0.5f, new Color(0.45f, 0.7f, 1f), big ? 5f : 2.5f, 9f, 0.25f);
-        SoundBank.PlayAt("impact", pos, big ? 1f : 0.7f, Random.Range(1.15f, 1.3f), 0.7f);
-        ShakeByDistance(pos, big ? 0.45f : 0.2f);
+        gm.fx.Debris(pos, big ? 26 : 12, big ? 12f : 7f, big ? 0.35f : 0.25f);
+        gm.fx.Dust(pos, big ? 22 : 10, radius * 0.5f, big ? 1.6f : 1.0f);
+        BlueRing(pos, radius, 0.4f);
+        gm.fx.Flash(pos + Vector3.up * 0.8f, new Color(0.45f, 0.7f, 1f), big ? 6f : 3f, radius * 2.5f, 0.25f);
+        SoundBank.PlayAt("impact", pos, big ? 1f : 0.8f, Random.Range(0.8f, 0.95f), 0.4f);
+        ShakeByDistance(pos, big ? 0.6f : 0.3f);
     }
 
     void ShakeByDistance(Vector3 pos, float amount)
     {
         float d = Vector3.Distance(pos, gm.player.transform.position);
-        gm.player.camFX.Shake(amount * Mathf.Clamp01(1f - d / 20f));
+        gm.player.camFX.Shake(amount * Mathf.Clamp01(1f - d / 45f));
     }
 
     Vector3 ClosestOnWeapon(Vector3 p)
@@ -1058,38 +1422,50 @@ public class KnightBoss : BossBase
 
     void ApplyPose(float dt)
     {
-        float rate = (mode == Mode.Attack || mode == Mode.Recoil) ? 26f : (mode == Mode.Stagger || mode == Mode.Dead || mode == Mode.Finisher ? 10f : 8f);
+        float rate = (mode == Mode.Attack || mode == Mode.Recoil) ? 24f : (mode == Mode.Stagger || mode == Mode.Dead || mode == Mode.Finisher ? 9f : 7f);
         cur = KPose.Lerp(cur, target, 1f - Mathf.Exp(-rate * dt));
         KPose p = cur;
-        p.torsoPitch -= 8f * flinch;
+        p.torsoPitch -= 6f * flinch;
         p.hipsY += 0.03f * flinch;
         if (mode == Mode.Finisher) p.torsoRoll += Mathf.Sin(Time.unscaledTime * 41f) * 2.5f * flinch;
 
+        float k = K;
         hips.localPosition = new Vector3(0f, hipsHeight + p.hipsY, p.hipsZ);
         hips.localRotation = Quaternion.Euler(0f, p.torsoYaw * 0.3f, 0f);
         torso.localRotation = Quaternion.Euler(p.torsoPitch, p.torsoYaw * 0.7f, p.torsoRoll);
         head.localRotation = Quaternion.Euler(p.headPitch + headPitchLook, headYaw, 0f);
 
         Vector3 wdL = p.weaponDir.sqrMagnitude > 1e-4f ? p.weaponDir.normalized : Vector3.forward;
+        // à deux mains, la main gauche se referme sur la fusée, sous la droite
         Vector3 handLp = Vector3.Lerp(p.handL, p.handR - wdL * 0.17f + new Vector3(-0.02f, 0f, 0f), Mathf.Clamp01(p.twoHand));
         Vector3 hR = transform.TransformPoint(p.handR), hL = transform.TransformPoint(handLp);
         Vector3 right = transform.right;
-        SolveLimb(upperR, lowerR, upperLen, lowerLen, hR, upperR.position + transform.TransformDirection(new Vector3(0.5f, -0.4f, -0.6f)), right);
-        SolveLimb(upperL, lowerL, upperLen, lowerLen, hL, upperL.position + transform.TransformDirection(new Vector3(-0.5f, -0.4f, -0.6f)), right);
+        SolveLimb(upperR, lowerR, upperLen * k, lowerLen * k, hR, upperR.position + transform.TransformDirection(new Vector3(0.5f, -0.4f, -0.6f)), right);
+        SolveLimb(upperL, lowerL, upperLen * k, lowerLen * k, hL, upperL.position + transform.TransformDirection(new Vector3(-0.5f, -0.4f, -0.6f)), right);
 
         Vector3 wd = transform.TransformDirection(wdL);
         Vector3 fore = lowerR.forward;
         Vector3 up = fore - wd * Vector3.Dot(fore, wd);
         if (up.sqrMagnitude < 1e-3f) up = transform.up - wd * Vector3.Dot(transform.up, wd);
-        weapon.position = lowerR.position + lowerR.forward * lowerLen;
+        weapon.position = lowerR.position + lowerR.forward * lowerLen * k;
         weapon.rotation = Quaternion.LookRotation(wd, up.normalized);
 
-        SolveLimb(thighR, shinR, thighLen, shinLen, footR.position + Vector3.up * 0.0f, thighR.position + transform.forward * 1.5f + right * 0.15f, right);
-        SolveLimb(thighL, shinL, thighLen, shinLen, footL.position, thighL.position + transform.forward * 1.5f - right * 0.15f, right);
+        SolveLimb(thighR, shinR, thighLen * k, shinLen * k, footR.position, thighR.position + transform.forward * 1.5f * k + right * 0.15f * k, right);
+        SolveLimb(thighL, shinL, thighLen * k, shinLen * k, footL.position, thighL.position + transform.forward * 1.5f * k - right * 0.15f * k, right);
+
+        // articulations : cubitières et genouillères à mi-angle, elles couvrent le pli
+        Joint(elbowR, upperR, lowerR); Joint(elbowL, upperL, lowerL);
+        Joint(kneeR, thighR, shinR); Joint(kneeL, thighL, shinL);
 
         // tassettes : elles suivent la cuisse comme de vraies lames articulées
         if (tassetR) tassetR.localRotation = Quaternion.Euler(-Mathf.Max(0f, ThighSwing(thighR)) * 0.85f, 0f, 0f);
         if (tassetL) tassetL.localRotation = Quaternion.Euler(-Mathf.Max(0f, ThighSwing(thighL)) * 0.85f, 0f, 0f);
+    }
+
+    static void Joint(Transform j, Transform upper, Transform lower)
+    {
+        if (!j) return;
+        j.SetPositionAndRotation(lower.position, Quaternion.Slerp(upper.rotation, lower.rotation, 0.5f));
     }
 
     float ThighSwing(Transform thigh)
@@ -1105,7 +1481,7 @@ public class KnightBoss : BossBase
         float c = d.magnitude;
         if (c < 1e-4f) return;
         Vector3 dn = d / c;
-        c = Mathf.Clamp(c, Mathf.Abs(a - b) + 0.01f, a + b - 0.001f);
+        c = Mathf.Clamp(c, Mathf.Abs(a - b) + 0.01f * a, (a + b) * 0.999f);
         float cosA = Mathf.Clamp((a * a + c * c - b * b) / (2f * a * c), -1f, 1f);
         float A = Mathf.Acos(cosA) * Mathf.Rad2Deg;
         Vector3 axis = Vector3.Cross(dn, pole - root);
@@ -1122,14 +1498,15 @@ public class KnightBoss : BossBase
     void UpdateHeadLook(Vector3 toP, float dt)
     {
         float wantYaw = 0f, wantPitch = 0f;
-        if (mode == Mode.Idle || mode == Mode.Intro && modeT > 1.2f || (mode == Mode.Attack && Tracking()))
+        bool look = mode == Mode.Idle || (mode == Mode.Intro && modeT > 1.2f) || (mode == Mode.Attack && (Tracking() || atk == Atk.Laser && atkT < 2.6f));
+        if (look)
         {
             float a = Vector3.SignedAngle(transform.forward, toP, Vector3.up) - cur.torsoYaw;
-            wantYaw = Mathf.Clamp(a, -55f, 55f);
+            wantYaw = Mathf.Clamp(a, -60f, 60f);
             Vector3 d = gm.player.cameraHolder.position - head.position;
-            wantPitch = Mathf.Clamp(-Mathf.Atan2(d.y, Flat(d).magnitude) * Mathf.Rad2Deg - cur.torsoPitch, -30f, 40f) * 0.6f;
+            wantPitch = Mathf.Clamp(-Mathf.Atan2(d.y, Flat(d).magnitude) * Mathf.Rad2Deg - cur.torsoPitch, -30f, 50f) * 0.7f;
         }
-        float k = 1f - Mathf.Exp(-5f * dt);
+        float k = 1f - Mathf.Exp(-6f * dt);
         headYaw = Mathf.Lerp(headYaw, wantYaw, k);
         headPitchLook = Mathf.Lerp(headPitchLook, wantPitch, k);
     }
@@ -1137,8 +1514,9 @@ public class KnightBoss : BossBase
     void UpdateFeet(float dt)
     {
         float speed = Flat(moveVel).magnitude;
-        float stepDur = Mathf.Lerp(0.34f, 0.2f, Mathf.Clamp01(speed / 8f));
-        float thresh = Mathf.Lerp(0.22f, 0.55f, Mathf.Clamp01(speed / 8f));
+        float sk = Mathf.Clamp01(speed / 9f);
+        float stepDur = Mathf.Lerp(0.55f, 0.36f, sk);
+        float thresh = Mathf.Lerp(0.2f, 0.5f, sk) * K;
         bool airborne = rootY > 0.05f;
         UpdateFoot(fR, fL, stepDur, thresh, dt, cur.footR, airborne);
         UpdateFoot(fL, fR, stepDur, thresh, dt, cur.footL, airborne);
@@ -1177,13 +1555,17 @@ public class KnightBoss : BossBase
         {
             f.stepT += dt / stepDur;
             float k = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(f.stepT));
-            pos = Vector3.Lerp(f.from, f.to, k) + Vector3.up * Mathf.Sin(Mathf.Clamp01(f.stepT) * Mathf.PI) * 0.12f;
+            pos = Vector3.Lerp(f.from, f.to, k) + Vector3.up * Mathf.Sin(Mathf.Clamp01(f.stepT) * Mathf.PI) * 0.12f * K;
             if (f.stepT >= 1f)
             {
                 f.stepping = false;
                 f.planted = f.to;
-                SoundBank.PlayAt("step", f.planted, 0.45f, Random.Range(1.6f, 1.9f), 0.8f);
-                SoundBank.PlayAt("block", f.planted, 0.06f, Random.Range(0.5f, 0.6f), 0.9f); // cliquetis de l'armure
+                // pas de géant : sourd, lourd, il fait trembler l'image quand on est près
+                SoundBank.PlayAt("step", f.planted, 0.8f, Random.Range(0.55f, 0.7f), 0.5f);
+                SoundBank.PlayAt("impact", f.planted, 0.25f, Random.Range(0.45f, 0.55f), 0.6f);
+                SoundBank.PlayAt("block", f.planted, 0.08f, Random.Range(0.45f, 0.55f), 0.7f); // cliquetis de l'armure
+                ShakeByDistance(f.planted, 0.09f);
+                if (Random.value < 0.5f) gm.fx.Dust(f.planted, 3, 0.25f * K, 0.8f);
             }
         }
         else pos = f.planted;
@@ -1193,9 +1575,10 @@ public class KnightBoss : BossBase
     Vector3 GroundAt(Vector3 p)
     {
         float y = 0f;
-        if (Physics.Raycast(new Vector3(p.x, p.y + 1.5f, p.z), Vector3.down, out RaycastHit hit, 4f, EnvMask, QueryTriggerInteraction.Ignore) && hit.point.y < p.y + 0.6f)
+        float k = K;
+        if (Physics.Raycast(new Vector3(p.x, p.y + 1.0f * k, p.z), Vector3.down, out RaycastHit hit, 3f * k, EnvMask, QueryTriggerInteraction.Ignore) && hit.point.y < p.y + 0.35f * k)
             y = hit.point.y;
-        return new Vector3(p.x, y + ankleHeight, p.z);
+        return new Vector3(p.x, y + ankleHeight * k, p.z);
     }
 
     Vector3 Steer(Vector3 desired, float lookAhead)
@@ -1204,7 +1587,7 @@ public class KnightBoss : BossBase
         foreach (var a in angs)
         {
             Vector3 d = Quaternion.Euler(0f, a, 0f) * desired;
-            if (!Physics.SphereCast(transform.position + Vector3.up * 1.2f, 0.45f, d, out _, lookAhead, EnvMask, QueryTriggerInteraction.Ignore))
+            if (!Physics.SphereCast(transform.position + Vector3.up * 1.2f * K, 0.4f * K, d, out _, lookAhead, EnvMask, QueryTriggerInteraction.Ignore))
                 return d;
         }
         return Vector3.zero;
@@ -1217,18 +1600,19 @@ public class KnightBoss : BossBase
         yaw = Mathf.MoveTowardsAngle(yaw, want, maxDeg);
     }
 
-    Transform CurrentSocket() => phase == 1 ? socketValve : (phase == 2 ? socketThroat : socketHeart);
+    public Transform CurrentSocket() => phase == 1 ? socketShoulderR : (phase == 2 ? socketShoulderL : socketHead);
 
     // ================================================================== tabards et pulsations
 
     void UpdateCloth(float dt)
     {
-        Vector3 lv = transform.InverseTransformDirection(moveVel);
+        Vector3 lv = transform.InverseTransformDirection(moveVel) / K;
         float swingR = ThighSwing(thighR), swingL = ThighSwing(thighL);
         float wantF = -Mathf.Max(0f, Mathf.Max(swingR, swingL)) * 0.9f + lv.z * 6f - cur.torsoPitch * 0.3f;
         float wantB = Mathf.Max(0f, -Mathf.Min(swingR, swingL)) * 0.9f + lv.z * 8f - cur.torsoPitch * 0.3f;
-        wantF += Mathf.Sin(Time.time * 1.3f) * 2f;
-        wantB += Mathf.Sin(Time.time * 1.1f + 1f) * 2f;
+        wantF += Mathf.Sin(Time.time * 1.0f) * 2f;
+        wantB += Mathf.Sin(Time.time * 0.9f + 1f) * 2f;
+        if (rootY > 0.5f) { wantF += 25f; wantB -= 25f; }
         Spring(ref tabardFA, ref tabardFV, Mathf.Clamp(wantF, -70f, 30f), dt);
         Spring(ref tabardBA, ref tabardBV, Mathf.Clamp(wantB, -30f, 70f), dt);
         if (tabardF) tabardF.localRotation = Quaternion.Euler(tabardFA, 0f, 0f);
@@ -1237,7 +1621,7 @@ public class KnightBoss : BossBase
 
     static void Spring(ref float a, ref float v, float target, float dt)
     {
-        v += ((target - a) * 60f - v * 9f) * dt;
+        v += ((target - a) * 40f - v * 7f) * dt;
         a += v * dt;
     }
 

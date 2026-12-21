@@ -43,6 +43,9 @@ for s, sx in (('R', 1), ('L', -1)):
     bone('Cuisse_' + s, 'Bassin', (sx * HIPX, 0, HIPZ), LIMB_DOWN)
     bone('Jambe_' + s, 'Cuisse_' + s, (sx * HIPX, 0, HIPZ - THIGH), LIMB_DOWN)
     bone('Pied_' + s, 'Racine', (sx * HIPX, 0, ANKLE))
+    # articulations : orientées à mi-chemin entre les deux segments (Unity : Slerp 0,5), elles couvrent le pli
+    bone('Coude_' + s, 'Bras_' + s, (sx * SH, 0, SHZ - UPPER), LIMB_DOWN)
+    bone('Genou_' + s, 'Cuisse_' + s, (sx * HIPX, 0, HIPZ - THIGH), LIMB_DOWN)
     bone('Tassette_' + s, 'Bassin', (sx * 0.13, 0.12, 1.27))
 bone('Arme', 'Main_R', (0, 0, 0))          # repère propre : lame +Y Blender, avant-bras vers +Z Blender
 bone('Tabard_Av', 'Bassin', (0, 0.175, 1.38))
@@ -316,27 +319,35 @@ def pauldron(s):
     hp = [M @ Vector((-s * 0.07, y, 0.09 - 1.2 * y * y)) for y in (-0.13, -0.065, 0.0, 0.065, 0.13)]
     tube([tuple(p) for p in hp], 0.006, 'hautepiece', 'acier_clair', res=6)
     bm = lathe([(0.0, 0.0), (0.06, -0.01)], n=6)  # pointe décorative
-    # canon d'arrière-bras
-    part('BrasArmure_' + ('R' if s > 0 else 'L'), 'Bras_' + ('R' if s > 0 else 'L'))
-    bm = lathe(resample([(0.074, SHZ - 0.05), (0.072, SHZ - 0.2), (0.066, SHZ - 0.34)], 0.015), n=36, sx=1.0, sy=1.0)
+    # canon d'arrière-bras : descend jusqu'au coude (il s'emboîte sous la cubitière)
+    side = 'R' if s > 0 else 'L'
+    part('BrasArmure_' + side, 'Bras_' + side)
+    bm = lathe(resample([(0.074, SHZ - 0.05), (0.072, SHZ - 0.2), (0.066, SHZ - 0.34), (0.06, SHZ - UPPER + 0.005)], 0.015), n=36, sx=1.0, sy=1.0)
     transform_bm(bm, Matrix.Translation((s * SH, 0, 0)))
     dent(bm, 0.002, 12, 9 + s)
     obj_from_bm(bm, 'canon', 'acier', thick=0.005, bevel=0.0015, angle=50)
     for z in (SHZ - 0.12, SHZ - 0.25):
         obj_from_bm(cyl(0.071, 0.016, 32, (s * SH, 0, z)), 'sangle', 'cuir', bevel=0.002)
-    # avant-bras : cubitière à ailette + canon
-    side = 'R' if s > 0 else 'L'
-    part('AvantBrasArmure_' + side, 'AvantBras_' + side)
+    # rotule d'épaule (cotte de mailles) : comble l'aisselle quand le bras se lève
+    obj_from_bm(sphere(0.088, (s * SH, -0.005, SHZ - 0.01), 3), 'rotule_epaule', 'maille')
+    # coude : rotule de mailles + cubitière à ailette, sur l'os « Coude » (mi-angle bras/avant-bras)
     E = Vector((s * SH, 0, SHZ - UPPER))
-    bm = lathe(resample([(0.0, 0.07), (0.045, 0.062), (0.064, 0.035), (0.07, 0.0)], 0.01), n=32, sx=1.0, sy=0.9)
-    transform_bm(bm, Matrix.Translation(E + Vector((0, -0.035, 0))) @ Matrix.Rotation(math.radians(90), 4, 'X'))
+    part('Coude_' + side, 'Coude_' + side)
+    obj_from_bm(sphere(0.064, E, 3), 'rotule_coude', 'maille')
+    bm = lathe(resample([(0.0, 0.082), (0.05, 0.074), (0.074, 0.042), (0.082, 0.0), (0.08, -0.012)], 0.01), n=32, sx=1.0, sy=0.95)
+    transform_bm(bm, Matrix.Translation(E + Vector((0, -0.022, 0))) @ Matrix.Rotation(math.radians(90), 4, 'X'))
     obj_from_bm(bm, 'cubitiere', 'acier', thick=0.006, bevel=0.0015, angle=50)
-    w = sphere(0.075, E + Vector((s * 0.06, -0.035, 0)), 2, (0.18, 1.0, 0.95))
+    w = sphere(0.08, E + Vector((s * 0.062, -0.03, 0)), 2, (0.18, 1.0, 1.0))
     obj_from_bm(w, 'ailette', 'acier', bevel=0.0, angle=60)
-    bm = lathe(resample([(0.066, E.z - 0.06), (0.064, E.z - 0.18), (0.054, E.z - 0.32), (0.052, E.z - 0.35)], 0.015), n=36)
+    rivets([E + Vector((0, -0.1, 0))], 0.008, 'rivet', 'acier_clair')
+    # avant-bras : canon qui remonte dans la rotule du coude
+    part('AvantBrasArmure_' + side, 'AvantBras_' + side)
+    bm = lathe(resample([(0.058, E.z - 0.005), (0.064, E.z - 0.06), (0.064, E.z - 0.18), (0.054, E.z - 0.32), (0.052, E.z - 0.36)], 0.015), n=36)
     transform_bm(bm, Matrix.Translation((E.x, 0, 0)))
     dent(bm, 0.002, 12, 11 + s)
     obj_from_bm(bm, 'canon_av', 'acier', thick=0.005, bevel=0.0015, angle=50)
+    # poignet : rotule sous la manchette du gantelet
+    obj_from_bm(sphere(0.05, (E.x, 0, E.z - 0.385), 3), 'rotule_poignet', 'maille')
     tube([(E.x + s * 0.045, 0.035, E.z - 0.09), (E.x + s * 0.055, 0.01, E.z - 0.2), (E.x + s * 0.046, -0.02, E.z - 0.33)], 0.0028, 'veine_bras', 'lueur', res=4)
 
 
@@ -504,25 +515,33 @@ for s in (1, -1):
     side = 'R' if s > 0 else 'L'
     part('CuisseArmure_' + side, 'Cuisse_' + side)
     x = s * HIPX
-    bm = lathe(resample([(0.108, HIPZ - 0.02), (0.104, HIPZ - 0.2), (0.09, HIPZ - 0.4), (0.078, HIPZ - 0.52)], 0.015), n=40,
+    bm = lathe(resample([(0.108, HIPZ - 0.02), (0.104, HIPZ - 0.2), (0.09, HIPZ - 0.4), (0.078, HIPZ - 0.52), (0.07, HIPZ - THIGH + 0.01)], 0.015), n=40,
                a0=-1.9, a1=1.9, sx=1.0, sy=1.05, deform=lambda p, th, j: p + Vector((0, 0.012 * math.exp(-(p.x / 0.03) ** 2), 0)))
     transform_bm(bm, Matrix.Translation((x, 0, 0)))
     dent(bm, 0.002, 12, 40 + s)
     obj_from_bm(bm, 'cuissot', 'acier', thick=0.006, bevel=0.0015, angle=50)
-    bm = lathe(resample([(0.098, HIPZ - 0.04), (0.08, HIPZ - 0.5)], 0.02), n=24, a0=1.9, a1=TAU - 1.9)
+    bm = lathe(resample([(0.098, HIPZ - 0.04), (0.08, HIPZ - 0.5), (0.072, HIPZ - THIGH + 0.02)], 0.02), n=24, a0=1.9, a1=TAU - 1.9)
     transform_bm(bm, Matrix.Translation((x, 0, 0)))
     obj_from_bm(bm, 'cuisse_cuir', 'cuir', thick=0.006)
-    part('JambeArmure_' + side, 'Jambe_' + side)
+    # rotule de hanche (mailles) : comble le haut de cuisse quand il lève la jambe
+    obj_from_bm(sphere(0.105, (x, 0, HIPZ - 0.01), 3), 'rotule_hanche', 'maille')
+    # genou : rotule + genouillère à ailette sur l'os « Genou » (mi-angle cuisse/jambe)
     K = Vector((x, 0, HIPZ - THIGH))
-    bm = lathe(resample([(0.0, 0.08), (0.05, 0.072), (0.08, 0.04), (0.09, 0.0)], 0.01), n=32, sx=1.0, sy=0.9)
-    transform_bm(bm, Matrix.Translation(K + Vector((0, 0.035, 0))) @ Matrix.Rotation(math.radians(-90), 4, 'X'))
+    part('Genou_' + side, 'Genou_' + side)
+    obj_from_bm(sphere(0.078, K, 3), 'rotule_genou', 'maille')
+    bm = lathe(resample([(0.0, 0.092), (0.055, 0.083), (0.085, 0.048), (0.096, 0.0), (0.094, -0.014)], 0.01), n=32, sx=1.0, sy=0.92)
+    transform_bm(bm, Matrix.Translation(K + Vector((0, 0.022, 0))) @ Matrix.Rotation(math.radians(-90), 4, 'X'))
     obj_from_bm(bm, 'genouillere', 'acier', thick=0.006, bevel=0.0015, angle=50)
-    obj_from_bm(sphere(0.07, K + Vector((s * 0.06, 0.02, 0)), 2, (0.17, 0.9, 1.0)), 'ailette_g', 'acier', angle=60)
-    bm = lathe(resample([(0.072, K.z - 0.05), (0.086, K.z - 0.17), (0.075, K.z - 0.32), (0.058, K.z - 0.46), (0.062, K.z - 0.53)], 0.015), n=40,
+    obj_from_bm(sphere(0.075, K + Vector((s * 0.07, 0.02, 0)), 2, (0.17, 0.95, 1.0)), 'ailette_g', 'acier', angle=60)
+    rivets([K + Vector((0, 0.115, 0))], 0.009, 'rivet', 'acier_clair')
+    part('JambeArmure_' + side, 'Jambe_' + side)
+    bm = lathe(resample([(0.07, K.z - 0.005), (0.08, K.z - 0.06), (0.086, K.z - 0.17), (0.075, K.z - 0.32), (0.058, K.z - 0.46), (0.062, K.z - 0.53)], 0.015), n=40,
                sx=1.0, sy=1.1, deform=lambda p, th, j: p + Vector((0, 0.01 * math.exp(-(p.x / 0.025) ** 2) * (1 if p.y > 0 else 0), 0)))
     transform_bm(bm, Matrix.Translation((x, 0, 0)))
     dent(bm, 0.002, 12, 50 + s)
     obj_from_bm(bm, 'greve', 'acier', thick=0.005, bevel=0.0015, angle=50)
+    # cheville : rotule au bout de la jambe (le pied ne suit que le lacet)
+    obj_from_bm(sphere(0.064, (x, 0, ANKLE + 0.01), 3), 'rotule_cheville', 'maille')
     part('Soleret_' + side, 'Pied_' + side)
     A = Vector((x, 0, ANKLE))
     for i in range(5):
@@ -555,7 +574,9 @@ stats = {}
 for p in PARTS.values():
     stats[p.name] = export_part(p, B, OUT, emissive_fn, pulse_fn)
 export_rig(B, OUT, 'Chevalier_Rig.json', {
-    'sockets': {'valve': list(unity_vec(BACKV)), 'gorge': list(unity_vec(THROAT)), 'coeur': list(unity_vec(HEART))},
+    'sockets': {'valve': list(unity_vec(BACKV)), 'gorge': list(unity_vec(THROAT)), 'coeur': list(unity_vec(HEART)),
+                'epaule_r': list(unity_vec((0.30, -0.02, 2.045))), 'epaule_l': list(unity_vec((-0.30, -0.02, 2.045))),
+                'tete': list(unity_vec((0.0, -0.05, 2.43)))},
     'lengths': {'bras': UPPER, 'avantbras': LOWER, 'cuisse': THIGH, 'jambe': SHIN, 'cheville': ANKLE},
 })
 tv = sum(v for v, t in stats.values()); tt = sum(t for v, t in stats.values())

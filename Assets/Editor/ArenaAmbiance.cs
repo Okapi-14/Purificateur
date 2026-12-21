@@ -60,8 +60,8 @@ public static class ArenaAmbiance
     static void Atmosphere(Camera cam)
     {
         RenderSettings.ambientMode = AmbientMode.Trilight;
-        RenderSettings.ambientSkyColor = new Color(0.33f, 0.38f, 0.5f);
-        RenderSettings.ambientEquatorColor = new Color(0.2f, 0.22f, 0.27f);
+        RenderSettings.ambientSkyColor = new Color(0.4f, 0.45f, 0.58f);
+        RenderSettings.ambientEquatorColor = new Color(0.25f, 0.27f, 0.32f);
         RenderSettings.ambientGroundColor = new Color(0.05f, 0.05f, 0.06f);
         RenderSettings.fog = true;
         RenderSettings.fogMode = FogMode.Exponential;
@@ -115,8 +115,8 @@ public static class ArenaAmbiance
         if (!m) { m = new Material(src); AssetDatabase.CreateAsset(m, path); }
         else m.CopyPropertiesFromMaterial(src);
         if (m.HasProperty("_Color")) m.SetColor("_Color", m.GetColor("_Color") * 0.72f);
-        if (m.HasProperty("_Glossiness")) m.SetFloat("_Glossiness", 0.78f);
-        if (m.HasProperty("_GlossMapScale")) m.SetFloat("_GlossMapScale", 0.85f);
+        if (m.HasProperty("_Glossiness")) m.SetFloat("_Glossiness", 0.6f);
+        if (m.HasProperty("_GlossMapScale")) m.SetFloat("_GlossMapScale", 0.62f);
         m.enableInstancing = true;
         EditorUtility.SetDirty(m);
         cache[src] = m;
@@ -204,14 +204,15 @@ public static class ArenaAmbiance
         // Gas lamps inside the cemetery (sides of the spawn plaza, crossroads, mausoleum and chapel squares).
         Vector3[] lamps = { new Vector3(-6.5f, 0f, -40f), new Vector3(6.5f, 0f, -40f), new Vector3(-6f, 0f, -12.5f), new Vector3(6f, 0f, -12.5f),
                             new Vector3(-30.5f, 0f, -7.5f), new Vector3(-21.5f, 0f, -7.5f), new Vector3(-16f, 0f, 31f), new Vector3(16f, 0f, 31f) };
-        for (int i = 0; i < lamps.Length; i++)
+        // Seuls les deux de la place d'entrée (contre le mur sud) restent : plus de lampes plantées au milieu du terrain.
+        for (int i = 0; i < 2; i++)
         {
             var l = TryPlace(P + "Reverbere_Gaz", lamps[i], 0f, g, 0.5f);
             if (!l) continue;
             foreach (var lt in l.GetComponentsInChildren<Light>(true))
             {
-                lt.intensity = 1.8f; lt.range = 11f;
-                lt.shadows = i < 2 || i >= 6 ? LightShadows.Soft : LightShadows.None;
+                lt.intensity = 1.3f; lt.range = 10f;
+                lt.shadows = LightShadows.Soft;
             }
         }
         TryPlace(P + "Colonne_Morris", new Vector3(-38f, 0f, -28f), 0f, g, 1.2f);
@@ -237,7 +238,7 @@ public static class ArenaAmbiance
             Face(w, w.transform.position, Vector3.back);
             var b = Bounds(w);
             w.transform.position += new Vector3(0f, 0f, 33.25f - b.max.z);
-            foreach (var lt in w.GetComponentsInChildren<Light>(true)) { lt.intensity = 1.6f; lt.range = 10f; lt.shadows = LightShadows.None; }
+            foreach (var lt in w.GetComponentsInChildren<Light>(true)) { lt.intensity = 1.3f; lt.range = 10f; lt.shadows = LightShadows.None; }
         }
     }
 
@@ -271,7 +272,7 @@ public static class ArenaAmbiance
             var h = (GameObject)PrefabUtility.InstantiatePrefab(halo, l.transform.parent);
             h.transform.position = l.transform.position;
             h.transform.localScale = Vector3.one * 1.3f / Mathf.Max(0.01f, l.transform.lossyScale.x);
-            l.intensity = 1.8f;
+            l.intensity = 1.1f;
             l.shadows = LightShadows.None; // shadows kept for the main spots only (fps)
             l.shadowNearPlane = 0.4f;
         }
@@ -295,27 +296,59 @@ public static class ArenaAmbiance
     /// so the boss telegraphs stay readable everywhere while keeping the rainy-night contrast.
     static void ArenaLighting()
     {
+        // Retour d'Antoine : les réverbères plantés sur le terrain et les gros spots faisaient des taches blanches au sol.
+        // Maintenant : des lanternes accrochées aux murs du cimetière, et quelques lumières hautes, larges et douces.
         var g = Group("Eclairage_Arene");
-        // Alleys (with colliders, out of the lanes) and around the fight zone (no colliders: never blocks a dodge).
-        Vector3[] alley = { new Vector3(-6f, 0f, -21f), new Vector3(6f, 0f, -21f), new Vector3(-18f, 0f, -12.8f), new Vector3(18f, 0f, -12.8f),
-                            new Vector3(-31f, 0f, -12.8f), new Vector3(31f, 0f, -12.8f), new Vector3(-6f, 0f, -33f), new Vector3(6f, 0f, -33f) };
-        Vector3[] ring = { new Vector3(-13f, 0f, 24f), new Vector3(13f, 0f, 24f), new Vector3(-21f, 0f, -3f), new Vector3(21f, 0f, -2.5f),
-                           new Vector3(-5f, 0f, 29.5f), new Vector3(5f, 0f, 29.5f) };
         int placed = 0;
-        foreach (var p in alley) if (Lamp(p, g, true)) placed++;
-        foreach (var p in ring) if (Lamp(p, g, false)) placed++;
-        Debug.Log("[Ambiance] lighting lamps placed: " + placed);
+        foreach (float a in new[] { -30f, -10f, 10f, 30f })
+        {
+            if (WallLantern(new Vector3(a, 0f, 0f), Vector3.right, g)) placed++;
+            if (WallLantern(new Vector3(a, 0f, 0f), Vector3.left, g)) placed++;
+        }
+        foreach (float a in new[] { -28f, 28f })
+        {
+            if (WallLantern(new Vector3(0f, 0f, a), Vector3.forward, g)) placed++;
+            if (WallLantern(new Vector3(0f, 0f, a), Vector3.back, g)) placed++;
+        }
+        Debug.Log("[Ambiance] wall lanterns placed: " + placed);
 
-        // Warm sodium-like pools (2900 K) from the facade balconies; the 3 main ones cast shadows.
-        var warm = new Color(1f, 0.72f, 0.45f);
-        Spot("Spot_Place_Sud", new Vector3(-30f, 16f, -54f), new Vector3(-4f, 0f, -30f), 40f, 4.5f, warm, true);
-        Spot("Spot_Galerie_Est", new Vector3(50f, 16f, -46f), new Vector3(14f, 0f, -16f), 38f, 4f, warm, false);
-        Spot("Spot_Mausolee", new Vector3(-54f, 18f, 12f), new Vector3(-16f, 0f, 4f), 36f, 4.5f, warm, false);
-        Spot("Spot_Arene_Boss", new Vector3(48f, 20f, 34f), new Vector3(6f, 0f, 12f), 42f, 5f, warm, true);
-        // Cold fills from above (moonlight through the clouds), no shadows.
+        // Lumières hautes depuis les balcons : peu intenses, cône large au bord très doux (pas de flaque nette).
+        var warm = new Color(1f, 0.74f, 0.5f);
+        Spot("Spot_Place_Sud", new Vector3(-30f, 22f, -54f), new Vector3(-6f, 0f, -26f), 55f, 1.6f, warm, false);
+        Spot("Spot_Arene_Boss", new Vector3(48f, 26f, 34f), new Vector3(4f, 0f, 10f), 60f, 2.0f, warm, true);
+        Spot("Spot_Mausolee", new Vector3(-54f, 24f, 12f), new Vector3(-14f, 0f, 2f), 55f, 1.5f, warm, false);
+        // Lune à travers les nuages : remplissage froid très large, sans ombre.
         var cold = new Color(0.6f, 0.72f, 1f);
-        Spot("Remplissage_Froid_Centre", new Vector3(0f, 32f, -6f), new Vector3(0f, 0f, 8f), 75f, 1.6f, cold, false);
-        Spot("Remplissage_Froid_Ouest", new Vector3(-26f, 30f, -30f), new Vector3(-12f, 0f, -14f), 70f, 1.3f, cold, false);
+        Spot("Remplissage_Froid_Centre", new Vector3(0f, 40f, -6f), new Vector3(0f, 0f, 6f), 95f, 0.9f, cold, false);
+    }
+
+    /// <summary>Lanterne murale sur le mur d'enceinte (trouvé par un rayon depuis l'intérieur), vers 4,5 m de haut.</summary>
+    static bool WallLantern(Vector3 from, Vector3 dir, Transform g)
+    {
+        Physics.SyncTransforms();
+        Vector3 o = from + Vector3.up * 4.5f;
+        if (!Physics.Raycast(o, dir, out RaycastHit hit, 60f, ArenaLightMask, QueryTriggerInteraction.Ignore)) return false;
+        if (hit.distance < 25f) { Debug.Log("[Ambiance] lantern skipped (obstacle " + hit.collider.name + ")"); return false; }
+        var w = Spawn(P + "Lanterne_Murale", hit.point - dir * 0.05f, 0f, g);
+        if (!w) return false;
+        Face(w, w.transform.position, -dir);
+        var b = Bounds(w);
+        // le dos de la lanterne contre le mur
+        float back = Vector3.Dot(b.center - hit.point, dir) + Vector3.Dot(b.extents, new Vector3(Mathf.Abs(dir.x), Mathf.Abs(dir.y), Mathf.Abs(dir.z)));
+        w.transform.position -= dir * back;
+        foreach (var lt in w.GetComponentsInChildren<Light>(true))
+        {
+            lt.intensity = 1.5f; lt.range = 12f; lt.shadows = LightShadows.None; lt.cullingMask = ArenaLightMask;
+        }
+        var halo = AssetDatabase.LoadAssetAtPath<GameObject>(FX + "FX_Halo.prefab");
+        if (halo)
+            foreach (var lt in w.GetComponentsInChildren<Light>(true))
+            {
+                var h = (GameObject)PrefabUtility.InstantiatePrefab(halo, w.transform);
+                h.transform.position = lt.transform.position;
+                h.transform.localScale = Vector3.one * 1.1f;
+            }
+        return true;
     }
 
     static bool Lamp(Vector3 p, Transform g, bool colliders)
@@ -334,7 +367,7 @@ public static class ArenaAmbiance
         s.type = LightType.Spot;
         s.color = c;
         s.spotAngle = angle;
-        s.innerSpotAngle = angle * 0.55f;
+        s.innerSpotAngle = angle * 0.15f;   // bord très doux
         s.intensity = intensity;
         s.range = Vector3.Distance(from, to) * 1.5f;
         s.shadows = shadows ? LightShadows.Soft : LightShadows.None;
@@ -347,9 +380,10 @@ public static class ArenaAmbiance
     static void LightShafts()
     {
         // Seen from the spawn, a cold light pours through the chapel gate onto the boss (back-light).
-        Shaft("Contre_Jour_Chapelle", new Vector3(0f, 9f, 47f), new Vector3(0f, 0f, 10f), 46f, 3.2f, 5f, 34f);
+        // (plus doux et visé plus haut : il dessinait une grosse tache blanche sur les pavés devant le boss)
+        Shaft("Contre_Jour_Chapelle", new Vector3(0f, 14f, 47f), new Vector3(0f, 6f, 12f), 40f, 1.3f, 5f, 34f);
         // A moonbeam falling between the clouds on the east gallery side.
-        Shaft("Rayon_Lune_Est", new Vector3(20f, 34f, 22f), new Vector3(12f, 0f, 4f), 40f, 2.2f, 4.5f, 30f);
+        Shaft("Rayon_Lune_Est", new Vector3(20f, 34f, 22f), new Vector3(12f, 0f, 4f), 40f, 1.0f, 4.5f, 30f);
 
         var dust = AssetDatabase.LoadAssetAtPath<GameObject>(FX + "FX_Poussiere_Lumineuse.prefab");
         if (dust)
@@ -446,8 +480,8 @@ public static class ArenaAmbiance
         AssetDatabase.CreateAsset(profile, path);
 
         var bloom = Add<Bloom>(profile);
-        bloom.intensity.Override(1.8f);
-        bloom.threshold.Override(1.05f);
+        bloom.intensity.Override(1.4f);
+        bloom.threshold.Override(1.25f);
         bloom.softKnee.Override(0.6f);
         bloom.diffusion.Override(8f);
         bloom.color.Override(new Color(1f, 0.92f, 0.85f));
@@ -455,7 +489,7 @@ public static class ArenaAmbiance
         var grading = Add<ColorGrading>(profile);
         grading.gradingMode.Override(GradingMode.HighDefinitionRange);
         grading.tonemapper.Override(Tonemapper.ACES);
-        grading.postExposure.Override(1.95f);
+        grading.postExposure.Override(1.5f);
         grading.saturation.Override(-14f);
         grading.contrast.Override(12f);
         grading.temperature.Override(-6f);

@@ -71,6 +71,8 @@ public static class KnightSetup
     /// <summary>Pour la ligne de commande : -executeMethod KnightSetup.BatchBuildAll</summary>
     public static void BatchBuildAll()
     {
+        // « -arena » : reconstruit d'abord la scène du cimetière (lumières), que la scène du Chevalier recopie
+        if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-arena") >= 0) ArenaBuilder.BuildScene();
         BuildAll();
         BuildWindows();
     }
@@ -236,7 +238,7 @@ public static class KnightSetup
         cape.SetVector("_Tiling", new Vector4(2f, 3f, 0f, 0f));
         cape.SetFloat("_TearFrom", 0.5f);
         cape.SetColor("_Tint", new Color(0.62f, 0.6f, 0.6f));   // laine noircie, pas du feutre gris
-        cape.SetFloat("_Slit", 0.13f);  // la cape est fendue dans le dos : la valve (point faible phase 1) reste visible
+        cape.SetFloat("_Slit", 0f);  // cape entière : le point faible est sur les épaules et la tête
         var tabard = Mat("tabard", Shader.Find("Purificateur/Chevalier/Tissu"));
         tabard.CopyPropertiesFromMaterial(cape);
         tabard.SetFloat("_TearFrom", 0.6f);
@@ -259,7 +261,7 @@ public static class KnightSetup
 
     [System.Serializable] class BoneData { public string name; public string parent; public float[] pos; public float[] rot; }
     [System.Serializable] class PartData { public string name; public string bone; public string mesh; }
-    [System.Serializable] class Sockets { public float[] valve; public float[] gorge; public float[] coeur; }
+    [System.Serializable] class Sockets { public float[] valve; public float[] gorge; public float[] coeur; public float[] epaule_r; public float[] epaule_l; public float[] tete; }
     [System.Serializable] class Lengths { public float bras; public float avantbras; public float cuisse; public float jambe; public float cheville; }
     [System.Serializable] class Rig { public BoneData[] bones; public PartData[] parts; public Sockets sockets; public Lengths lengths; }
 
@@ -336,19 +338,23 @@ public static class KnightSetup
         boss.weaponTip = tip;
 
         // supports du point faible (légèrement sortis de l'armure pour être visables)
-        boss.socketValve = Socket("Support_Valve", boss.torso, V(rig.sockets.valve) + new Vector3(0f, 0f, -0.07f));
-        boss.socketThroat = Socket("Support_Gorge", boss.torso, V(rig.sockets.gorge) + new Vector3(0f, 0f, 0.07f));
+        // phase 1 : épaule droite, phase 2 : épaule gauche, phase 3 : tête ; posture brisée : devant le cœur
+        boss.socketShoulderR = Socket("Support_EpauleD", boss.upperR, V(rig.sockets.epaule_r));
+        boss.socketShoulderL = Socket("Support_EpauleG", boss.upperL, V(rig.sockets.epaule_l));
+        boss.socketHead = Socket("Support_Tete", boss.head, V(rig.sockets.tete));
         boss.socketHeart = Socket("Support_Coeur", boss.torso, V(rig.sockets.coeur) + new Vector3(0f, 0f, 0.14f));
+        boss.elbowR = b["Coude_R"]; boss.elbowL = b["Coude_L"]; boss.kneeR = b["Genou_R"]; boss.kneeL = b["Genou_L"];
+        boss.giantScale = 4.5f;
 
         // lumière du cœur (elle suit le cœur quand il est arraché)
         var lg = new GameObject("LumiereCoeur") { layer = BossLayer };
         lg.transform.SetParent(boss.heartMesh, false);
         lg.transform.localPosition = new Vector3(0f, 0f, 0.1f);
         var hl = lg.AddComponent<Light>();
-        hl.type = LightType.Point; hl.color = new Color(0.35f, 0.65f, 1f); hl.range = 3.2f; hl.intensity = 2.5f; hl.shadows = LightShadows.None;
+        hl.type = LightType.Point; hl.color = new Color(0.35f, 0.65f, 1f); hl.range = 9f; hl.intensity = 2.5f; hl.shadows = LightShadows.None;
         boss.heartLight = hl;
 
-        boss.core = BuildWeakPoint(boss.socketValve);
+        boss.core = BuildWeakPoint(boss.socketShoulderR);
 
         // collisions (les coups d'épée du joueur trouvent BossPart)
         Capsule(boss, boss.hips, new Vector3(0f, -0.05f, 0f), 0.22f, 0.55f, 1, false);
@@ -377,6 +383,10 @@ public static class KnightSetup
             new KnightCape.Sphere { bone = boss.torso, offset = new Vector3(0f, 0.4f, -0.03f), radius = 0.22f },
             new KnightCape.Sphere { bone = boss.hips, offset = new Vector3(0f, -0.08f, 0f), radius = 0.27f },
             new KnightCape.Sphere { bone = boss.torso, offset = boss.torso.InverseTransformPoint(V(rig.sockets.valve)), radius = 0.1f },
+            new KnightCape.Sphere { bone = boss.upperR, offset = new Vector3(0f, 0f, 0.02f), radius = 0.15f },
+            new KnightCape.Sphere { bone = boss.upperL, offset = new Vector3(0f, 0f, 0.02f), radius = 0.15f },
+            new KnightCape.Sphere { bone = boss.upperR, offset = new Vector3(0f, 0f, 0.22f), radius = 0.09f },
+            new KnightCape.Sphere { bone = boss.upperL, offset = new Vector3(0f, 0f, 0.22f), radius = 0.09f },
             new KnightCape.Sphere { bone = boss.thighR, offset = new Vector3(0f, 0f, 0.25f), radius = 0.13f },
             new KnightCape.Sphere { bone = boss.thighL, offset = new Vector3(0f, 0f, 0.25f), radius = 0.13f },
             new KnightCape.Sphere { bone = boss.thighR, offset = new Vector3(0f, 0f, 0.5f), radius = 0.11f },
@@ -441,11 +451,11 @@ public static class KnightSetup
         var lg = new GameObject("LumierePointFaible") { layer = BossLayer };
         lg.transform.SetParent(go.transform, false);
         var l = lg.AddComponent<Light>();
-        l.type = LightType.Point; l.color = new Color(0.35f, 0.7f, 1f); l.range = 2.2f; l.intensity = 1.6f; l.shadows = LightShadows.None;
+        l.type = LightType.Point; l.color = new Color(0.35f, 0.7f, 1f); l.range = 6f; l.intensity = 1.8f; l.shadows = LightShadows.None;
         wp.glow = l;
         var hum = go.AddComponent<AudioSource>();
         hum.playOnAwake = false; hum.loop = true; hum.spatialBlend = 1f;
-        hum.rolloffMode = AudioRolloffMode.Logarithmic; hum.minDistance = 2f; hum.maxDistance = 30f;
+        hum.rolloffMode = AudioRolloffMode.Logarithmic; hum.minDistance = 4f; hum.maxDistance = 60f;
         hum.volume = 0.5f; hum.dopplerLevel = 0f; hum.pitch = 1.5f;
         wp.hum = hum;
         return wp;

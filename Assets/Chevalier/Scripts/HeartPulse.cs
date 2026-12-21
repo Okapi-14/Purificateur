@@ -15,6 +15,7 @@ public class HeartPulse : MonoBehaviour
     public float lightIntensity = 2.5f;
     public Transform beatTransform;
     public float beatScale = 0.07f;
+    [Tooltip("Le cœur se contracte quand la main du purificateur se referme dessus.")] public float scaleMul = 1f;
 
     public float Beat { get; private set; }
     public float BeatTime => beatTime;
@@ -59,6 +60,6 @@ public class HeartPulse : MonoBehaviour
                 r.SetPropertyBlock(mpb);
             }
         if (beatLight) beatLight.intensity = lightIntensity * g * (0.4f + Beat * 0.9f);
-        if (beatTransform) beatTransform.localScale = baseScale * (1f + Beat * beatScale * (1f + surge * 0.5f));
+        if (beatTransform) beatTransform.localScale = baseScale * scaleMul * (1f + Beat * beatScale * (1f + surge * 0.5f));
     }
 }

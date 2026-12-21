@@ -85,6 +85,23 @@ for ob in sc.objects:
     if ob.get('part') in ('Epee', 'Gantelet_R'):
         ob.matrix_world = G @ ob.matrix_world
 
+if VIEW == 'plie':
+    def rot(parts, pivot, deg):
+        T = Matrix.Translation(pivot) @ Matrix.Rotation(math.radians(deg), 4, 'X') @ Matrix.Translation(-Vector(pivot))
+        for ob in sc.objects:
+            if ob.get('part') in parts: ob.matrix_world = T @ ob.matrix_world
+        return T
+    for ob in sc.objects:
+        if ob.get('part') in ('Epee', 'Gantelet_R'): ob.hide_render = True
+    E = Vector((0.315, 0, 1.50))
+    rot({'AvantBrasArmure_R'}, E, 100); rot({'Coude_R'}, E, 50)
+    T = rot({'Epaule_L', 'BrasArmure_L', 'Coude_L', 'AvantBrasArmure_L', 'Gantelet_L'}, Vector((-0.315, 0, 1.90)), 70)
+    EL = T @ Vector((-0.315, 0, 1.50))
+    rot({'AvantBrasArmure_L', 'Gantelet_L'}, EL, 80); rot({'Coude_L'}, EL, 40)
+    T = rot({'CuisseArmure_R', 'Genou_R', 'JambeArmure_R'}, Vector((0.125, 0, 1.22)), 70)
+    KR = T @ Vector((0.125, 0, 0.64))
+    rot({'JambeArmure_R'}, KR, -110); rot({'Genou_R'}, KR, -55)
+
 w = bpy.data.worlds.new('W'); sc.world = w; w.use_nodes = True
 w.node_tree.nodes['Background'].inputs[0].default_value = (0.004, 0.006, 0.012, 1)
 w.node_tree.nodes['Background'].inputs[1].default_value = 1.0
@@ -135,6 +152,8 @@ elif VIEW == 'bras':
     light('AREA', (0.4, 0.2, 0.6), 30, (1.0, 0.75, 0.5), 0.5, (0, 0.3, 0))
     light('AREA', (-0.5, 0.6, 0.3), 40, (0.5, 0.65, 1.0), 0.5, (0, 0.3, 0))
     camera((0.28, -0.12, 0.2), (0, 0.3, 0), 45)
+elif VIEW == 'plie':
+    camera((2.6, 1.6, 1.6), (0, 0.1, 1.3), 40)
 elif VIEW == 'dos':
     camera((-1.4, -2.8, 1.9), (0, 0, 1.5), 45)
 sc.render.filepath = OUT

@@ -44,20 +44,25 @@ public class HeartFinisher : MonoBehaviour
         SoundBank.Play2D("execute", 0.9f, 0.85f);
 
         Transform heart = boss.heartMesh;
-        Vector3 bossFwd = Flat(boss.transform.forward).normalized;
+        float K = boss.K;
+        // Le chevalier est un géant effondré : le joueur se hisse face à sa poitrine, la caméra dans l'axe du cœur.
+        Vector3 camOffset = cam.transform.position - motor.transform.position;
         Vector3 startPos = motor.transform.position;
         float groundY = boss.transform.position.y;
 
         // ---------------------------------------------------------------- A. il s'avance, le bras se lève
         float t = 0f;
         Vector3 standPos = Vector3.zero;
-        while (t < 0.32f)
+        while (t < 0.38f)
         {
             t += Time.unscaledDeltaTime;
-            float k = Mathf.SmoothStep(0f, 1f, t / 0.32f);
+            float k = Mathf.SmoothStep(0f, 1f, t / 0.38f);
             Vector3 h = heart.position;
-            standPos = new Vector3(h.x, groundY, h.z) + bossFwd * 0.66f;
-            motor.transform.position = Vector3.Lerp(startPos, standPos, k);
+            Vector3 n = boss.torso.forward; n.y = Mathf.Min(n.y, 0.2f); n.Normalize();
+            Vector3 camWant = h + n * (0.14f * K + 0.5f);
+            standPos = camWant - camOffset;
+            standPos.y = Mathf.Max(standPos.y, groundY);
+            motor.transform.position = Vector3.Lerp(startPos, standPos, k) + Vector3.up * Mathf.Sin(k * Mathf.PI) * 0.6f;
             motor.LookToward(h, 14f, Time.unscaledDeltaTime);
             Vector3 dir = (h - cam.transform.position).normalized;
             Vector3 ready = cam.transform.position + cam.transform.TransformDirection(new Vector3(-0.16f, -0.24f, 0.32f));
@@ -69,10 +74,10 @@ public class HeartFinisher : MonoBehaviour
         // ---------------------------------------------------------------- B. la main plonge dans la poitrine
         Vector3 from = arm.root.position + arm.root.rotation * arm.palmOffset;
         t = 0f;
-        while (t < 0.13f)
+        while (t < 0.16f)
         {
             t += Time.unscaledDeltaTime;
-            float k = Mathf.Clamp01(t / 0.13f);
+            float k = Mathf.Clamp01(t / 0.16f);
             k = k * k;
             Vector3 dir = (heart.position - cam.transform.position).normalized;
             arm.Reach(Vector3.Lerp(from, heart.position, k), dir, cam.transform.up);
@@ -97,6 +102,7 @@ public class HeartFinisher : MonoBehaviour
         {
             t += Time.unscaledDeltaTime;
             arm.curl = Mathf.SmoothStep(0f, 0.62f, t / 0.3f);
+            if (boss.pulse) boss.pulse.scaleMul = Mathf.Lerp(1f, 0.42f, Mathf.SmoothStep(0f, 1f, t / 0.35f)); // le cœur se contracte dans la main
             Vector3 dir = (heart.position - cam.transform.position).normalized;
             arm.Reach(heart.position + Random.insideUnitSphere * 0.004f, dir, cam.transform.up);
             motor.camFX.Shake(0.02f);
@@ -115,6 +121,7 @@ public class HeartFinisher : MonoBehaviour
             float k = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((t - 0.08f) / 0.45f));
             if (torn == null && t > 0.1f)
             {
+                if (boss.pulse) boss.pulse.beatTransform = null;
                 torn = boss.DetachHeart();
                 torn.SetParent(arm.palm, true);
                 boss.FinisherStage(1);
@@ -127,7 +134,7 @@ public class HeartFinisher : MonoBehaviour
                 motor.camFX.Kick(new Vector3(4f, -2f, -4f));
                 gm.hud.Flash(new Color(0.5f, 0.75f, 1f), 0.35f);
             }
-            Vector3 p = grabPoint - grabDir * 0.32f * k + Vector3.up * 0.03f * k;
+            Vector3 p = grabPoint - grabDir * (0.32f + 0.12f * K) * k + Vector3.up * 0.03f * k;
             arm.Reach(p, grabDir, cam.transform.up);
             motor.LookToward(boss.head.position * 0.4f + p * 0.6f, 6f, Time.unscaledDeltaTime);
             yield return null;

@@ -26,7 +26,7 @@ public class MechArm : MonoBehaviour
     public bool driven;
     public Vector3 restGrab = new Vector3(-0.25f, -0.27f, 0.36f);   // centre de la prise au repos, repère caméra
     public Vector3 restForward = new Vector3(0.3f, 0.12f, 1f);
-    [Range(0f, 1f)] public float restCurl = 0.35f;
+    [Range(0f, 1f)] public float restCurl = 0.85f;   // poing serré au repos
 
     Quaternion[] fBind, tBind;
     bool snapped;

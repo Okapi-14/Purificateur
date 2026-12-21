@@ -7,7 +7,7 @@ public class KnightWave : MonoBehaviour
     KnightBoss boss;
     Material mat;
     Vector3 origin, dir;
-    float speed, dur, t;
+    float speed, dur, t, size = 1f;
     bool hit;
 
     public static KnightWave Create(Material m)
@@ -24,8 +24,9 @@ public class KnightWave : MonoBehaviour
         return w;
     }
 
-    public void Launch(KnightBoss b, Vector3 from, Vector3 direction, float spd, float duration)
+    public void Launch(KnightBoss b, Vector3 from, Vector3 direction, float spd, float duration, float scale = 1f)
     {
+        size = scale;
         boss = b; origin = from; origin.y = 0f; dir = direction; dir.y = 0f; dir.Normalize();
         speed = spd; dur = duration; t = 0f; hit = false;
         gameObject.SetActive(true);
@@ -39,21 +40,22 @@ public class KnightWave : MonoBehaviour
         transform.position = origin + dir * along;
         transform.rotation = Quaternion.LookRotation(dir);
         float grow = 1f + t * 0.6f;
-        transform.localScale = new Vector3(grow, 1f, 1f);
+        transform.localScale = new Vector3(grow * size, Mathf.Min(size, 1.2f), size);
         float a = Mathf.Clamp01(t / 0.08f) * (1f - Mathf.SmoothStep(0f, 1f, (t - dur * 0.6f) / (dur * 0.4f)));
         mat.SetColor("_TintColor", new Color(0.35f, 0.75f, 2.6f, a));
 
         var gm = GameManager.I;
         if (!hit && gm)
         {
-            Vector3 lp = transform.InverseTransformPoint(gm.player.transform.position);
-            if (Mathf.Abs(lp.z) < 0.7f && Mathf.Abs(lp.x) < 1.7f * grow && gm.player.transform.position.y < 0.9f)
+            Vector3 rel = gm.player.transform.position - transform.position;
+            float ahead = Vector3.Dot(rel, dir), side = Vector3.Dot(rel, transform.right);
+            if (Mathf.Abs(ahead) < 0.8f * size && Mathf.Abs(side) < 1.7f * grow * size && gm.player.transform.position.y < 0.9f)
             {
                 hit = true;
                 boss.WaveHit(dir);
             }
         }
-        if (gm && Random.value < 0.5f) gm.fx.Dust(transform.position + transform.right * Random.Range(-1.4f, 1.4f) * grow, 1, 0.2f, 0.35f);
+        if (gm && Random.value < 0.5f) gm.fx.Dust(transform.position + transform.right * Random.Range(-1.4f, 1.4f) * grow * size, 1, 0.3f * size, 0.5f);
         if (t >= dur) gameObject.SetActive(false);
     }
 
@@ -117,7 +119,7 @@ public class KnightWave : MonoBehaviour
         return crescent;
     }
 
-    static Mesh RingMesh()
+    public static Mesh RingMesh()
     {
         if (ring) return ring;
         int n = 48;

@@ -166,6 +166,36 @@
    ]
   },
   {
+   "name": "Coude_R",
+   "parent": "Bras_R",
+   "pos": [
+    0.315,
+    1.5,
+    0.0
+   ],
+   "rot": [
+    0.7071067811865475,
+    0.0,
+    0.0,
+    0.7071067811865476
+   ]
+  },
+  {
+   "name": "Genou_R",
+   "parent": "Cuisse_R",
+   "pos": [
+    0.125,
+    0.64,
+    0.0
+   ],
+   "rot": [
+    0.7071067811865475,
+    0.0,
+    0.0,
+    0.7071067811865476
+   ]
+  },
+  {
    "name": "Tassette_R",
    "parent": "Bassin",
    "pos": [
@@ -268,6 +298,36 @@
     0.0,
     0.0,
     1.0
+   ]
+  },
+  {
+   "name": "Coude_L",
+   "parent": "Bras_L",
+   "pos": [
+    -0.315,
+    1.5,
+    0.0
+   ],
+   "rot": [
+    0.7071067811865475,
+    0.0,
+    0.0,
+    0.7071067811865476
+   ]
+  },
+  {
+   "name": "Genou_L",
+   "parent": "Cuisse_L",
+   "pos": [
+    -0.125,
+    0.64,
+    0.0
+   ],
+   "rot": [
+    0.7071067811865475,
+    0.0,
+    0.0,
+    0.7071067811865476
    ]
   },
   {
@@ -408,6 +468,11 @@
    "mesh": "Mesh_BrasArmure_R"
   },
   {
+   "name": "Coude_R",
+   "bone": "Coude_R",
+   "mesh": "Mesh_Coude_R"
+  },
+  {
    "name": "AvantBrasArmure_R",
    "bone": "AvantBras_R",
    "mesh": "Mesh_AvantBrasArmure_R"
@@ -421,6 +486,11 @@
    "name": "BrasArmure_L",
    "bone": "Bras_L",
    "mesh": "Mesh_BrasArmure_L"
+  },
+  {
+   "name": "Coude_L",
+   "bone": "Coude_L",
+   "mesh": "Mesh_Coude_L"
   },
   {
    "name": "AvantBrasArmure_L",
@@ -473,6 +543,11 @@
    "mesh": "Mesh_CuisseArmure_R"
   },
   {
+   "name": "Genou_R",
+   "bone": "Genou_R",
+   "mesh": "Mesh_Genou_R"
+  },
+  {
    "name": "JambeArmure_R",
    "bone": "Jambe_R",
    "mesh": "Mesh_JambeArmure_R"
@@ -486,6 +561,11 @@
    "name": "CuisseArmure_L",
    "bone": "Cuisse_L",
    "mesh": "Mesh_CuisseArmure_L"
+  },
+  {
+   "name": "Genou_L",
+   "bone": "Genou_L",
+   "mesh": "Mesh_Genou_L"
   },
   {
    "name": "JambeArmure_L",
@@ -513,6 +593,21 @@
    -0.08500000089406967,
    1.7400000095367432,
    0.08500000089406967
+  ],
+  "epaule_r": [
+   0.3,
+   2.045,
+   -0.02
+  ],
+  "epaule_l": [
+   -0.3,
+   2.045,
+   -0.02
+  ],
+  "tete": [
+   0.0,
+   2.43,
+   -0.05
   ]
  },
  "lengths": {
