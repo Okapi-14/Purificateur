@@ -18,6 +18,8 @@ public class WeakPoint : MonoBehaviour
     Vector3 travelFrom, travelLocalTo;
     float travelT = 1f, travelDur;
     float baseIntensity;
+    Vector3 baseLocalScale = Vector3.one;
+    bool scaleKnown;
 
     void Start()
     {
@@ -38,6 +40,7 @@ public class WeakPoint : MonoBehaviour
     /// <summary>Fly to a parent transform (socket) at a local offset, then stick to it.</summary>
     public void MoveTo(Transform parent, Vector3 localPos, float duration, bool targetableDuring)
     {
+        if (!scaleKnown) { baseLocalScale = transform.localScale; scaleKnown = true; }
         travelFrom = transform.position;
         travelTarget = parent;
         travelLocalTo = localPos;
@@ -60,6 +63,7 @@ public class WeakPoint : MonoBehaviour
             if (travelT >= 1f)
             {
                 transform.SetParent(travelTarget, false);
+                transform.localScale = baseLocalScale;   // sinon l'échelle du parent (géant x4,5) se cumule à chaque déplacement
                 transform.localPosition = travelLocalTo;
                 targetable = true;
             }

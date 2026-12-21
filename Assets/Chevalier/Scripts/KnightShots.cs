@@ -19,6 +19,16 @@ public class KnightShots : MonoBehaviour
 
     float K => boss.K;
     Vector3 c, f, r;
+    void Diag()
+    {
+        var cam = gm.playerCombat.cam;
+        Vector3 cp = cam.transform.position, d = boss.core.transform.position - cp;
+        string hit = "rien";
+        if (Physics.Raycast(cp, d.normalized, out RaycastHit h, d.magnitude + 1f, ~((1 << 2) | (1 << 8)), QueryTriggerInteraction.Ignore)) hit = h.collider.name + " à " + h.distance.ToString("0.0");
+        Log("   diag : CoreOpen=" + boss.CoreOpen + " stagger=" + boss.Staggered + " dist=" + d.magnitude.ToString("0.0") + " angle=" + Vector3.Angle(cam.transform.forward, d).ToString("0") + " rayon->" + hit + " cam=" + cp.ToString("0.0") + " cœur=" + boss.core.transform.position.ToString("0.0") + " boss=" + boss.transform.position.ToString("0.0"));
+    }
+
+    Vector3 home; float homeYaw;
     void Frame() { c = boss.transform.position; f = boss.transform.forward; r = boss.transform.right; }
     /// <summary>Point dans le repère du chevalier, en unités du modèle (1 ≈ 4,5 m).</summary>
     Vector3 B(float x, float y, float z) => c + r * x * K + Vector3.up * y * K + f * z * K;
@@ -37,6 +47,7 @@ public class KnightShots : MonoBehaviour
 
         gm = GameManager.I;
         boss = gm.boss as KnightBoss;
+        home = boss.transform.position; homeYaw = boss.transform.eulerAngles.y;
         PInput.botFill = FillInput;
         yield return null;
         gm.SetState(GameState.Playing);
@@ -186,6 +197,7 @@ public class KnightShots : MonoBehaviour
             LookAt(boss.core.transform.position);
             yield return null;
             Log("Phase " + ph + " : point faible visable=" + gm.playerCombat.CoreTargetable);
+            Diag();
             debugCam.enabled = false;
             yield return Shot("K3" + ph + "c_vue_joueur_coeur");
             pAttack = true;
@@ -225,6 +237,7 @@ public class KnightShots : MonoBehaviour
         yield return W(0.3f);
         LookAt(boss.core.transform.position);
         yield return null;
+        Diag();
         Log("Phase 3 : cœur visable=" + gm.playerCombat.CoreTargetable + " coup de grâce à mains nues=" + boss.HandFinisherNow);
         debugCam.enabled = false;
         pAttack = true;
@@ -258,6 +271,7 @@ public class KnightShots : MonoBehaviour
     IEnumerator Attack(KnightBoss.Atk a, float dist, float[] times, string shot, bool wide = false)
     {
         boss.ForceIdle();
+        boss.Warp(home, homeYaw);   // le Grand bond l'envoie parfois contre le mur : on le remet au centre, le joueur reste dans l'arène
         yield return W(0.6f);
         Frame();
         gm.player.Teleport(B(0f, 0f, dist), boss.transform.eulerAngles.y + (dist >= 0f ? 180f : 0f));

@@ -246,8 +246,8 @@ Material:
     - _EnableGeometricSpecularAA: 0
     - _EnergyConservingSpecularColor: 1
     - _EnvironmentReflections: 0
-    - _GlossMapScale: 0.85
-    - _Glossiness: 0.78
+    - _GlossMapScale: 0.62
+    - _Glossiness: 0.6
     - _GlossyReflections: 0
     - _HeightAmplitude: 0.02
     - _HeightCenter: 0.5

@@ -60,8 +60,8 @@ public static class ArenaAmbiance
     static void Atmosphere(Camera cam)
     {
         RenderSettings.ambientMode = AmbientMode.Trilight;
-        RenderSettings.ambientSkyColor = new Color(0.4f, 0.45f, 0.58f);
-        RenderSettings.ambientEquatorColor = new Color(0.25f, 0.27f, 0.32f);
+        RenderSettings.ambientSkyColor = new Color(0.46f, 0.5f, 0.64f);
+        RenderSettings.ambientEquatorColor = new Color(0.3f, 0.32f, 0.38f);
         RenderSettings.ambientGroundColor = new Color(0.05f, 0.05f, 0.06f);
         RenderSettings.fog = true;
         RenderSettings.fogMode = FogMode.Exponential;
@@ -381,9 +381,9 @@ public static class ArenaAmbiance
     {
         // Seen from the spawn, a cold light pours through the chapel gate onto the boss (back-light).
         // (plus doux et visé plus haut : il dessinait une grosse tache blanche sur les pavés devant le boss)
-        Shaft("Contre_Jour_Chapelle", new Vector3(0f, 14f, 47f), new Vector3(0f, 6f, 12f), 40f, 1.3f, 5f, 34f);
+        Shaft("Contre_Jour_Chapelle", new Vector3(0f, 14f, 47f), new Vector3(0f, 6f, 12f), 40f, 1.3f, 5f, 34f, false);
         // A moonbeam falling between the clouds on the east gallery side.
-        Shaft("Rayon_Lune_Est", new Vector3(20f, 34f, 22f), new Vector3(12f, 0f, 4f), 40f, 1.0f, 4.5f, 30f);
+        Shaft("Rayon_Lune_Est", new Vector3(20f, 34f, 22f), new Vector3(12f, 0f, 4f), 40f, 1.0f, 4.5f, 30f, false);
 
         var dust = AssetDatabase.LoadAssetAtPath<GameObject>(FX + "FX_Poussiere_Lumineuse.prefab");
         if (dust)
@@ -395,7 +395,8 @@ public static class ArenaAmbiance
         }
     }
 
-    static void Shaft(string name, Vector3 from, Vector3 to, float spotAngle, float intensity, float beamWidth, float beamLength)
+    // beam = false : la lumière seule, sans le faisceau visible (ses plans translucides coupaient le chevalier géant en diagonale)
+    static void Shaft(string name, Vector3 from, Vector3 to, float spotAngle, float intensity, float beamWidth, float beamLength, bool beam = true)
     {
         var spot = new GameObject(name).AddComponent<Light>();
         spot.transform.SetParent(root, false);
@@ -409,7 +410,7 @@ public static class ArenaAmbiance
         spot.transform.rotation = Quaternion.LookRotation(to - from);
 
         var ray = AssetDatabase.LoadAssetAtPath<GameObject>(FX + "FX_Rayon_Lumiere.prefab");
-        if (!ray) return;
+        if (!ray || !beam) return;
         var r = (GameObject)PrefabUtility.InstantiatePrefab(ray, root);
         r.name = name + "_Faisceau";
         r.transform.position = from + (to - from).normalized * 1.5f;
@@ -489,7 +490,7 @@ public static class ArenaAmbiance
         var grading = Add<ColorGrading>(profile);
         grading.gradingMode.Override(GradingMode.HighDefinitionRange);
         grading.tonemapper.Override(Tonemapper.ACES);
-        grading.postExposure.Override(1.5f);
+        grading.postExposure.Override(1.7f);
         grading.saturation.Override(-14f);
         grading.contrast.Override(12f);
         grading.temperature.Override(-6f);

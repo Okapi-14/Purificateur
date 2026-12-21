@@ -564,6 +564,8 @@ public class KnightBoss : BossBase
         core.gameObject.SetActive(true);
         core.MoveTo(CurrentSocket(), Vector3.zero, 0.01f, false);
     }
+    /// <summary>Débogage (bot de captures) : replace le chevalier sans passer par l'IA.</summary>
+    public void Warp(Vector3 pos, float newYaw) { transform.position = pos; yaw = newYaw; transform.rotation = Quaternion.Euler(0f, yaw, 0f); }
     public void ForceIdle() { rootY = 0f; StopAttackFX(); atk = Atk.None; SetMode(Mode.Idle); cooldownLeft = 999f; followUp = false; }
     /// <summary>Rend la main à l'IA après un ForceIdle (premier coup après un court délai).</summary>
     public void ResumeAI(float delay = 0.8f) { aiEnabled = true; cooldownLeft = delay; }
