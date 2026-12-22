@@ -262,7 +262,7 @@ public static class KnightSetup
     [System.Serializable] class BoneData { public string name; public string parent; public float[] pos; public float[] rot; }
     [System.Serializable] class PartData { public string name; public string bone; public string mesh; }
     [System.Serializable] class Sockets { public float[] valve; public float[] gorge; public float[] coeur; public float[] epaule_r; public float[] epaule_l; public float[] tete; }
-    [System.Serializable] class Lengths { public float bras; public float avantbras; public float cuisse; public float jambe; public float cheville; }
+    [System.Serializable] class Lengths { public float bras; public float avantbras; public float cuisse; public float jambe; public float cheville; public float lame; }
     [System.Serializable] class Rig { public BoneData[] bones; public PartData[] parts; public Sockets sockets; public Lengths lengths; }
 
     static Vector3 V(float[] a) => new Vector3(a[0], a[1], a[2]);
@@ -334,7 +334,7 @@ public static class KnightSetup
         boss.hipsHeight = b["Bassin"].localPosition.y;
         var tip = new GameObject("PointeEpee") { layer = BossLayer }.transform;
         tip.SetParent(boss.weapon, false);
-        tip.localPosition = new Vector3(0f, 0f, 1.74f);
+        tip.localPosition = new Vector3(0f, 0f, L.lame > 0f ? L.lame : 1.74f);
         boss.weaponTip = tip;
 
         // supports du point faible (légèrement sortis de l'armure pour être visables)
@@ -342,30 +342,31 @@ public static class KnightSetup
         boss.socketShoulderR = Socket("Support_EpauleD", boss.upperR, V(rig.sockets.epaule_r));
         boss.socketShoulderL = Socket("Support_EpauleG", boss.upperL, V(rig.sockets.epaule_l));
         boss.socketHead = Socket("Support_Tete", boss.head, V(rig.sockets.tete));
-        boss.socketHeart = Socket("Support_Coeur", boss.torso, V(rig.sockets.coeur) + new Vector3(0f, 0f, 0.14f));
+        boss.socketHeart = Socket("Support_Coeur", boss.torso, V(rig.sockets.coeur) + new Vector3(0f, 0f, 0.19f));
         boss.elbowR = b["Coude_R"]; boss.elbowL = b["Coude_L"]; boss.kneeR = b["Genou_R"]; boss.kneeL = b["Genou_L"];
-        boss.giantScale = 4.5f;
+        boss.giantScale = 6f;
 
         // lumière du cœur (elle suit le cœur quand il est arraché)
         var lg = new GameObject("LumiereCoeur") { layer = BossLayer };
         lg.transform.SetParent(boss.heartMesh, false);
         lg.transform.localPosition = new Vector3(0f, 0f, 0.1f);
         var hl = lg.AddComponent<Light>();
-        hl.type = LightType.Point; hl.color = new Color(0.35f, 0.65f, 1f); hl.range = 9f; hl.intensity = 2.5f; hl.shadows = LightShadows.None;
+        hl.type = LightType.Point; hl.color = new Color(0.35f, 0.65f, 1f); hl.range = 12f; hl.intensity = 2.5f; hl.shadows = LightShadows.None;
         boss.heartLight = hl;
 
         boss.core = BuildWeakPoint(boss.socketShoulderR);
 
         // collisions (les coups d'épée du joueur trouvent BossPart)
-        Capsule(boss, boss.hips, new Vector3(0f, -0.05f, 0f), 0.22f, 0.55f, 1, false);
-        Capsule(boss, boss.torso, new Vector3(0f, 0.28f, 0f), 0.21f, 0.75f, 1, false);
+        Capsule(boss, boss.hips, new Vector3(0f, -0.05f, 0f), 0.31f, 0.7f, 1, false);
+        Capsule(boss, boss.torso, new Vector3(0f, 0.28f, 0f), 0.3f, 0.85f, 1, false);
+        Capsule(boss, boss.torso, new Vector3(0f, 0.5f, -0.02f), 0.24f, 1.25f, 0, false); // carrure d'épaule à épaule
         Capsule(boss, boss.head, new Vector3(0f, 0.2f, 0.02f), 0.13f, 0.4f, 1, false);
-        foreach (var limb in new[] { boss.thighR, boss.thighL }) Capsule(boss, limb, new Vector3(0f, 0f, 0.29f), 0.1f, 0.62f, 2, false);
-        foreach (var limb in new[] { boss.shinR, boss.shinL }) Capsule(boss, limb, new Vector3(0f, 0f, 0.28f), 0.08f, 0.6f, 2, false);
-        foreach (var limb in new[] { boss.upperR, boss.upperL }) Capsule(boss, limb, new Vector3(0f, 0f, 0.2f), 0.08f, 0.45f, 2, true);
-        foreach (var limb in new[] { boss.lowerR, boss.lowerL }) Capsule(boss, limb, new Vector3(0f, 0f, 0.22f), 0.07f, 0.5f, 2, true);
+        foreach (var limb in new[] { boss.thighR, boss.thighL }) Capsule(boss, limb, new Vector3(0f, 0f, 0.29f), 0.145f, 0.66f, 2, false);
+        foreach (var limb in new[] { boss.shinR, boss.shinL }) Capsule(boss, limb, new Vector3(0f, 0f, 0.28f), 0.115f, 0.62f, 2, false);
+        foreach (var limb in new[] { boss.upperR, boss.upperL }) Capsule(boss, limb, new Vector3(0f, 0f, 0.24f), 0.12f, 0.54f, 2, true);
+        foreach (var limb in new[] { boss.lowerR, boss.lowerL }) Capsule(boss, limb, new Vector3(0f, 0f, 0.25f), 0.105f, 0.56f, 2, true);
         var sw = boss.weapon.gameObject.AddComponent<BoxCollider>();
-        sw.isTrigger = true; sw.center = new Vector3(0f, 0f, 0.8f); sw.size = new Vector3(0.05f, 0.12f, 1.9f);
+        sw.isTrigger = true; sw.center = new Vector3(0f, 0f, 1.04f); sw.size = new Vector3(0.07f, 0.16f, 2.45f);
         boss.weapon.gameObject.AddComponent<BossPart>().boss = boss;
 
         // cape simulée
@@ -379,20 +380,20 @@ public static class KnightSetup
         cape.anchor = boss.torso;
         cape.spheres = new[]
         {
-            new KnightCape.Sphere { bone = boss.torso, offset = new Vector3(0f, 0.22f, -0.02f), radius = 0.24f },
-            new KnightCape.Sphere { bone = boss.torso, offset = new Vector3(0f, 0.4f, -0.03f), radius = 0.22f },
-            new KnightCape.Sphere { bone = boss.hips, offset = new Vector3(0f, -0.08f, 0f), radius = 0.27f },
-            new KnightCape.Sphere { bone = boss.torso, offset = boss.torso.InverseTransformPoint(V(rig.sockets.valve)), radius = 0.1f },
-            new KnightCape.Sphere { bone = boss.upperR, offset = new Vector3(0f, 0f, 0.02f), radius = 0.15f },
-            new KnightCape.Sphere { bone = boss.upperL, offset = new Vector3(0f, 0f, 0.02f), radius = 0.15f },
-            new KnightCape.Sphere { bone = boss.upperR, offset = new Vector3(0f, 0f, 0.22f), radius = 0.09f },
-            new KnightCape.Sphere { bone = boss.upperL, offset = new Vector3(0f, 0f, 0.22f), radius = 0.09f },
-            new KnightCape.Sphere { bone = boss.thighR, offset = new Vector3(0f, 0f, 0.25f), radius = 0.13f },
-            new KnightCape.Sphere { bone = boss.thighL, offset = new Vector3(0f, 0f, 0.25f), radius = 0.13f },
-            new KnightCape.Sphere { bone = boss.thighR, offset = new Vector3(0f, 0f, 0.5f), radius = 0.11f },
-            new KnightCape.Sphere { bone = boss.thighL, offset = new Vector3(0f, 0f, 0.5f), radius = 0.11f },
-            new KnightCape.Sphere { bone = boss.shinR, offset = new Vector3(0f, 0f, 0.3f), radius = 0.09f },
-            new KnightCape.Sphere { bone = boss.shinL, offset = new Vector3(0f, 0f, 0.3f), radius = 0.09f },
+            new KnightCape.Sphere { bone = boss.torso, offset = new Vector3(0f, 0.22f, -0.03f), radius = 0.33f },
+            new KnightCape.Sphere { bone = boss.torso, offset = new Vector3(0f, 0.42f, -0.04f), radius = 0.31f },
+            new KnightCape.Sphere { bone = boss.hips, offset = new Vector3(0f, -0.08f, 0f), radius = 0.37f },
+            new KnightCape.Sphere { bone = boss.torso, offset = boss.torso.InverseTransformPoint(V(rig.sockets.valve)), radius = 0.13f },
+            new KnightCape.Sphere { bone = boss.upperR, offset = new Vector3(0f, 0f, 0.02f), radius = 0.22f },
+            new KnightCape.Sphere { bone = boss.upperL, offset = new Vector3(0f, 0f, 0.02f), radius = 0.22f },
+            new KnightCape.Sphere { bone = boss.upperR, offset = new Vector3(0f, 0f, 0.26f), radius = 0.13f },
+            new KnightCape.Sphere { bone = boss.upperL, offset = new Vector3(0f, 0f, 0.26f), radius = 0.13f },
+            new KnightCape.Sphere { bone = boss.thighR, offset = new Vector3(0f, 0f, 0.25f), radius = 0.18f },
+            new KnightCape.Sphere { bone = boss.thighL, offset = new Vector3(0f, 0f, 0.25f), radius = 0.18f },
+            new KnightCape.Sphere { bone = boss.thighR, offset = new Vector3(0f, 0f, 0.5f), radius = 0.15f },
+            new KnightCape.Sphere { bone = boss.thighL, offset = new Vector3(0f, 0f, 0.5f), radius = 0.15f },
+            new KnightCape.Sphere { bone = boss.shinR, offset = new Vector3(0f, 0f, 0.3f), radius = 0.13f },
+            new KnightCape.Sphere { bone = boss.shinL, offset = new Vector3(0f, 0f, 0.3f), radius = 0.13f },
         };
         rends.Add(cr);
 

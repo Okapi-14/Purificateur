@@ -65,7 +65,7 @@ public static class ArenaAmbiance
         RenderSettings.ambientGroundColor = new Color(0.05f, 0.05f, 0.06f);
         RenderSettings.fog = true;
         RenderSettings.fogMode = FogMode.Exponential;
-        RenderSettings.fogDensity = 0.016f;
+        RenderSettings.fogDensity = 0.010f; // lighter so the giant boss reads from across the arena
         RenderSettings.fogColor = Fog;
         cam.backgroundColor = Fog;
 
@@ -427,15 +427,17 @@ public static class ArenaAmbiance
         var rain = (GameObject)PrefabUtility.InstantiatePrefab(prefab, root);
         rain.transform.position = new Vector3(0f, 12f, -38f);
         var ps = rain.GetComponent<ParticleSystem>();
-        // Thicker, brighter drops: the pack defaults are almost invisible against a night sky.
+        // Light drizzle: a thin, sparse rain that adds mood without hiding the arena or the boss.
         var main = ps.main;
         main.playOnAwake = true; // the pack prefab was saved with play on awake off
-        main.startSize = new ParticleSystem.MinMaxCurve(0.022f, 0.035f);
+        main.startSize = new ParticleSystem.MinMaxCurve(0.008f, 0.013f);
+        var em = ps.emission;
+        em.rateOverTimeMultiplier *= 0.3f;
         var pr = rain.GetComponent<ParticleSystemRenderer>();
-        pr.lengthScale = 6f; pr.velocityScale = 0.05f; // long streaks instead of dots
-        main.startColor = new Color(0.85f, 0.92f, 1f, 0.8f);
+        pr.lengthScale = 4f; pr.velocityScale = 0.04f;
+        main.startColor = new Color(0.8f, 0.88f, 1f, 0.3f);
         var drop = Paris1890FX.Mat("Goutte");
-        if (drop) { drop.SetColor("_Color", new Color(1.3f, 1.5f, 1.9f, 0.6f)); EditorUtility.SetDirty(drop); }
+        if (drop) { drop.SetColor("_Color", new Color(0.9f, 1f, 1.2f, 0.25f)); EditorUtility.SetDirty(drop); }
         var col = ps.collision;
         // Low quality: drops collide through a voxel cache (cheap with ~8000 drops). Not on the player or the sword.
         col.quality = ParticleSystemCollisionQuality.Low;

@@ -136,9 +136,9 @@ light('POINT', tuple(Vector((-0.085, 0.2, 1.74))), 6, (0.3, 0.6, 1.0), 0.02)
 sc.render.resolution_x = RES
 sc.render.resolution_y = int(RES * (1.25 if VIEW in ('face', 'trois_quarts') else 0.75))
 if VIEW == 'trois_quarts':
-    camera((2.2, 3.4, 1.55), (0, 0, 1.3), 42)
+    camera((2.8, 4.3, 1.6), (0, 0, 1.25), 42)
 elif VIEW == 'face':
-    camera((0.0, 4.0, 1.4), (0, 0, 1.3), 40)
+    camera((0.0, 5.0, 1.4), (0, 0, 1.25), 40)
 elif VIEW == 'coeur':
     camera((0.25, 0.75, 1.82), (-0.07, 0.08, 1.75), 50)
 elif VIEW == 'casque':

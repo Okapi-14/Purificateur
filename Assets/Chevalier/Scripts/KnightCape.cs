@@ -12,8 +12,8 @@ public class KnightCape : MonoBehaviour
 
     public Transform anchor;                     // torse
     [Header("Accroche : un arc d'une épaule à l'autre, par-dessus le dos (repère du torse)")]
-    public float halfWidth = 0.42f;              // demi-largeur aux épaules
-    public float depth = 0.23f;                  // recul du milieu de l'arc (dos)
+    public float halfWidth = 0.62f;              // demi-largeur aux épaules
+    public float depth = 0.3f;                  // recul du milieu de l'arc (dos)
     public float anchorY = 0.46f;                // hauteur des épaules au-dessus du pivot du torse
     public float wrap = 72f;                     // ouverture de l'arc (°) : les bords reviennent sur le haut des épaulières
     public int cols = 16, rows = 18;

@@ -18,14 +18,21 @@ random.seed(7)
 HIPS = Vector((0, 0, 1.30))
 TORSO = Vector((0, 0, 1.42))
 NECK = Vector((0, 0, 2.02))
-SH = 0.315           # demi-écart des épaules
+SH = 0.46            # demi-écart des épaules (carrure de colosse)
 SHZ = 1.90
-UPPER, LOWER = 0.40, 0.45   # bras : coude -> centre de la poigne
-HIPX, HIPZ = 0.125, 1.22
+UPPER, LOWER = 0.48, 0.52   # bras longs : coude -> centre de la poigne
+HIPX, HIPZ = 0.17, 1.22
 THIGH, SHIN, ANKLE = 0.58, 0.56, 0.08
 HEART = Vector((-0.085, 0.085, 1.74))
 BACKV = Vector((0, -0.205, 1.72))
 THROAT = Vector((0, 0.125, 1.975))
+
+# Carrure : le buste, le bassin et les membres sont élargis après modélisation (voir « carrure » avant l'export).
+TX, TY = 1.55, 1.35          # buste et bassin : largeur, épaisseur
+ARM, LEG = 1.5, 1.45         # épaisseur des bras, des jambes
+PAUL, GAUNT, SWORD = 1.6, 1.4, 1.3
+def tb(v):
+    return Vector((v[0] * TX, v[1] * TY, v[2]))
 
 B = {}
 def bone(name, parent, pivot, axes=None):
@@ -35,7 +42,7 @@ bone('Racine', None, (0, 0, 0))
 bone('Bassin', 'Racine', HIPS)
 bone('Torse', 'Bassin', TORSO)
 bone('Tete', 'Torse', NECK)
-bone('Coeur', 'Torse', HEART)
+bone('Coeur', 'Torse', tb(HEART))
 for s, sx in (('R', 1), ('L', -1)):
     bone('Bras_' + s, 'Torse', (sx * SH, 0, SHZ), LIMB_DOWN)
     bone('AvantBras_' + s, 'Bras_' + s, (sx * SH, 0, SHZ - UPPER), LIMB_DOWN)
@@ -46,11 +53,11 @@ for s, sx in (('R', 1), ('L', -1)):
     # articulations : orientées à mi-chemin entre les deux segments (Unity : Slerp 0,5), elles couvrent le pli
     bone('Coude_' + s, 'Bras_' + s, (sx * SH, 0, SHZ - UPPER), LIMB_DOWN)
     bone('Genou_' + s, 'Cuisse_' + s, (sx * HIPX, 0, HIPZ - THIGH), LIMB_DOWN)
-    bone('Tassette_' + s, 'Bassin', (sx * 0.13, 0.12, 1.27))
+    bone('Tassette_' + s, 'Bassin', tb((sx * 0.13, 0.12, 1.27)))
 bone('Arme', 'Main_R', (0, 0, 0))          # repère propre : lame +Y Blender, avant-bras vers +Z Blender
-bone('Tabard_Av', 'Bassin', (0, 0.175, 1.38))
-bone('Tabard_Ar', 'Bassin', (0, -0.17, 1.38))
-bone('Cage', 'Torse', HEART + Vector((0, 0.09, 0)))
+bone('Tabard_Av', 'Bassin', tb((0, 0.175, 1.38)))
+bone('Tabard_Ar', 'Bassin', tb((0, -0.17, 1.38)))
+bone('Cage', 'Torse', tb(HEART + Vector((0, 0.09, 0))))
 
 
 def resample(prof, step=0.012):
@@ -560,7 +567,7 @@ def emissive_fn(name, p, tri):
 
 
 def pulse_fn(p):
-    return min(1.0, (Vector(p) - HEART).length / 1.6)
+    return min(1.0, (Vector(p) - tb(HEART)).length / 2.0)
 
 
 def mat_fix():
@@ -571,13 +578,37 @@ def mat_fix():
 
 
 stats = {}
+# ------------------------------------------------------------------ carrure (comme le Colosse : épaules immenses, membres épais, petite tête)
+def about(c, sx, sy, sz):
+    c = Vector(c)
+    return Matrix.Translation(c) @ Matrix.Diagonal((sx, sy, sz, 1.0)) @ Matrix.Translation(-c)
+
+TORSO_PARTS = {'Cuirasse', 'Valve', 'Torse_Gorgerin', 'Cage_0', 'Cage_1', 'Cage_2', 'Cage_3', 'Cage_Sternum', 'Coeur',
+               'Bassin', 'Tassette_R', 'Tassette_L', 'Tabard_Av', 'Tabard_Ar'}
+for p in PARTS.values():
+    n = p.name
+    sd = 1 if n.endswith('_R') else -1
+    M = None
+    if n in TORSO_PARTS: M = about((0, 0, 0), TX, TY, 1.0)
+    elif n.startswith('Epaule_'): M = Matrix.Translation((sd * 0.05, 0, 0.02)) @ about((sd * SH, 0, SHZ + 0.03), PAUL, PAUL, PAUL)
+    elif n.split('_')[0] in ('BrasArmure', 'Coude', 'AvantBrasArmure'): M = about((sd * SH, 0, 0), ARM, ARM, 1.0)
+    elif n == 'Gantelet_L': M = about((-SH, 0, SHZ - UPPER - LOWER), GAUNT, GAUNT, GAUNT)
+    elif n.split('_')[0] in ('CuisseArmure', 'Genou', 'JambeArmure'): M = about((sd * HIPX, 0, 0), LEG, LEG, 1.0)
+    elif n.startswith('Soleret_'): M = about((sd * HIPX, 0, 0), 1.35, 1.3, 1.15)
+    elif n == 'Epee': M = about((0, 0, 0), SWORD, SWORD, SWORD)
+    elif n == 'Gantelet_R': M = about((0, 0, 0), GAUNT, GAUNT, GAUNT)
+    if M is not None:
+        for ob in p.objs:
+            ob.matrix_world = M @ ob.matrix_world
+bpy.context.view_layer.update()
+
 for p in PARTS.values():
     stats[p.name] = export_part(p, B, OUT, emissive_fn, pulse_fn)
 export_rig(B, OUT, 'Chevalier_Rig.json', {
-    'sockets': {'valve': list(unity_vec(BACKV)), 'gorge': list(unity_vec(THROAT)), 'coeur': list(unity_vec(HEART)),
-                'epaule_r': list(unity_vec((0.30, -0.02, 2.045))), 'epaule_l': list(unity_vec((-0.30, -0.02, 2.045))),
+    'sockets': {'valve': list(unity_vec(tb(BACKV))), 'gorge': list(unity_vec(tb(THROAT))), 'coeur': list(unity_vec(tb(HEART))),
+                'epaule_r': list(unity_vec((SH + 0.02, -0.02, SHZ + 0.19))), 'epaule_l': list(unity_vec((-SH - 0.02, -0.02, SHZ + 0.19))),
                 'tete': list(unity_vec((0.0, -0.05, 2.43)))},
-    'lengths': {'bras': UPPER, 'avantbras': LOWER, 'cuisse': THIGH, 'jambe': SHIN, 'cheville': ANKLE},
+    'lengths': {'bras': UPPER, 'avantbras': LOWER, 'cuisse': THIGH, 'jambe': SHIN, 'cheville': ANKLE, 'lame': 1.74 * SWORD},
 })
 tv = sum(v for v, t in stats.values()); tt = sum(t for v, t in stats.values())
 print('parts', len(stats), 'verts', tv, 'tris', tt)

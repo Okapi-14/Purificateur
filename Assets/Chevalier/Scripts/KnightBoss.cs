@@ -56,9 +56,10 @@ public class KnightBoss : BossBase
     public Transform tassetR, tassetL, tabardF, tabardB;
     public float upperLen = 0.40f, lowerLen = 0.45f, thighLen = 0.58f, shinLen = 0.56f;
     public float hipsHeight = 1.30f, ankleHeight = 0.08f;
-    public Vector3 footHomeR = new Vector3(0.17f, 0f, -0.12f), footHomeL = new Vector3(-0.17f, 0f, 0.16f);
+    public Vector3 footHomeR = new Vector3(0.22f, 0f, -0.13f), footHomeL = new Vector3(-0.22f, 0f, 0.17f);
     [Tooltip("Échelle du géant (1 = taille humaine, 4,5 ≈ 11 m)")]
-    public float giantScale = 4.5f;
+    public float giantScale = 6f;
+    public float shoulderWiden = 0.145f;   // écart d'épaule ajouté par la carrure v3 (unités du modèle)
 
     [Header("Point faible")]
     public Transform socketShoulderR, socketShoulderL, socketHead, socketHeart;
@@ -1439,8 +1440,12 @@ public class KnightBoss : BossBase
 
         Vector3 wdL = p.weaponDir.sqrMagnitude > 1e-4f ? p.weaponDir.normalized : Vector3.forward;
         // à deux mains, la main gauche se referme sur la fusée, sous la droite
-        Vector3 handLp = Vector3.Lerp(p.handL, p.handR - wdL * 0.17f + new Vector3(-0.02f, 0f, 0f), Mathf.Clamp01(p.twoHand));
+        Vector3 handLp = Vector3.Lerp(p.handL, p.handR - wdL * 0.21f + new Vector3(-0.02f, 0f, 0f), Mathf.Clamp01(p.twoHand));
         Vector3 hR = transform.TransformPoint(p.handR), hL = transform.TransformPoint(handLp);
+        // carrure de colosse : les poses ont été réglées pour des épaules plus étroites, les mains libres suivent l'écart des épaules
+        Vector3 widen = torso.right * (shoulderWiden * k);
+        hR += widen * (1f - Mathf.Clamp01(p.twoHand));
+        hL -= widen * (1f - Mathf.Clamp01(p.twoHand));
         Vector3 right = transform.right;
         SolveLimb(upperR, lowerR, upperLen * k, lowerLen * k, hR, upperR.position + transform.TransformDirection(new Vector3(0.5f, -0.4f, -0.6f)), right);
         SolveLimb(upperL, lowerL, upperLen * k, lowerLen * k, hL, upperL.position + transform.TransformDirection(new Vector3(-0.5f, -0.4f, -0.6f)), right);
