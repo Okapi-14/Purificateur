@@ -7,7 +7,7 @@ EditorBuildSettings:
   m_Scenes:
   - enabled: 1
     path: Assets/Scenes/Arena_Chevalier.unity
-    guid: 910e4e6d850c8a841bed37dfd1b15056
+    guid: b4c5fff9b476bd64a9f4c2002776c081
   - enabled: 1
     path: Assets/Scenes/Arena.unity
     guid: 2bcffa0284df3e64b9382011fc0b4f30
