@@ -101,3 +101,6 @@ Aucun crédit n'est exigé.
 - https://raw.githubusercontent.com/Robj1925/free-sfx-library/main/sounds/lavender-cc0-sounds/bb%20-%20Smol%20Mechanisms%20%28May%202021%29/Spring%20Loaded%20Blade%205.wav
 - https://raw.githubusercontent.com/Robj1925/free-sfx-library/main/sounds/lavender-cc0-sounds/bb%20-%20Toolbox%20Rummaging%20%28Sept%202021%29/Metal%20Hinge%202.wav
 - https://raw.githubusercontent.com/Robj1925/free-sfx-library/main/sounds/lavender-cc0-sounds/beast_or_animal/Growl%201.wav
+- https://raw.githubusercontent.com/Robj1925/free-sfx-library/main/sounds/lavender-cc0-sounds/100-CC0-SFX/metal_06.ogg
+- https://raw.githubusercontent.com/Robj1925/free-sfx-library/main/sounds/lavender-cc0-sounds/100-CC0-wood-metal-SFX/metal_sheet_06.ogg
+- https://raw.githubusercontent.com/sgossner/VCSL/master/Idiophones/Struck%20Idiophones/Gong%202/scrape1.mp3
