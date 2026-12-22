@@ -763,7 +763,7 @@ public class KnightBoss : BossBase
                 if (Cross(0.55f)) Whoosh();
                 if (!hitDone && Cross(0.7f))
                 {
-                    hitDone = HitSector(-25f, 110f, 0f, 2.1f, 0f, 0.95f, 18f, 0f, true, 22f);
+                    hitDone = HitSector(-25f, 110f, 0f, 2.1f, 0f, 0.7f, 18f, 0f, true, 22f);
                     Vector3 c = lowerL.position; c.y = 0f;
                     GroundFX(c, 0.9f * K, true);
                     ShakeByDistance(c, 0.25f);
@@ -1340,8 +1340,8 @@ public class KnightBoss : BossBase
 
         // revers de main : le gantelet gauche part de sa hanche droite et balaie le sol devant lui vers la gauche
         var bhWind = P(-0.12f, 0f, 12f, -38f, 6f, new Vector3(0.48f, 1.05f, -0.05f), new Vector3(0.3f, -0.5f, -0.8f), 0f, new Vector3(0.3f, 1.25f, 0.3f));
-        var bhMid = P(-0.28f, 0.08f, 28f, 0f, 14f, new Vector3(0.5f, 1.0f, 0.05f), new Vector3(0.3f, -0.5f, -0.8f), 0f, new Vector3(-0.1f, 0.95f, 0.75f));
-        var bhEnd = P(-0.24f, 0.06f, 22f, 40f, 10f, new Vector3(0.45f, 1.05f, 0.1f), new Vector3(0.3f, -0.5f, -0.8f), 0f, new Vector3(-0.85f, 1.0f, 0.35f));
+        var bhMid = P(-0.45f, 0.1f, 42f, 0f, 18f, new Vector3(0.55f, 0.85f, 0.12f), new Vector3(0.3f, -0.5f, -0.8f), 0f, new Vector3(-0.3f, 0.55f, 0.8f));
+        var bhEnd = P(-0.4f, 0.08f, 36f, 40f, 14f, new Vector3(0.5f, 0.9f, 0.12f), new Vector3(0.3f, -0.5f, -0.8f), 0f, new Vector3(-0.8f, 0.75f, 0.45f));
         kBackhand = new[] { new Key(0f, IDLE), new Key(0.45f, bhWind), new Key(0.7f, bhMid, true), new Key(0.82f, bhEnd), new Key(1.1f, bhEnd), new Key(1.6f, IDLE) };
     }
 

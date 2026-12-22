@@ -115,7 +115,7 @@ public class KnightShots : MonoBehaviour
         yield return Attack(KnightBoss.Atk.Leap, 4.0f, new[] { 0.95f, 1.32f }, "K13_Leap");
         yield return Attack(KnightBoss.Atk.Kick, 1.0f, new[] { 0.6f, 0.74f }, "K14_Pietinement");
         yield return Attack(KnightBoss.Atk.Spin, -1.8f, new[] { 0.5f, 0.64f }, "K15_DemiTour");
-        yield return Attack(KnightBoss.Atk.Backhand, 1.0f, new[] { 0.5f, 0.72f }, "K15b_Revers");
+        yield return Attack(KnightBoss.Atk.Backhand, 1.4f, new[] { 0.5f, 0.72f, 0.95f }, "K15b_Revers", true);
         yield return Attack(KnightBoss.Atk.Bound, 7f, new[] { 0.9f, 1.45f, 2.08f, 2.6f }, "K16_GrandBond", true);
         yield return Attack(KnightBoss.Atk.Orbs, 5f, new[] { 1.1f, 1.7f, 2.1f }, "K17_Orbes", true);
         yield return Attack(KnightBoss.Atk.Laser, 5f, new[] { 1.0f, 1.6f, 2.2f }, "K18_Rayon", true);
