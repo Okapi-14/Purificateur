@@ -703,7 +703,7 @@ public class KnightBoss : BossBase
                 {
                     Vector3 to = gm.player.transform.position;
                     PrepareJump(to, 0.7f * K, 4.2f * K, 1.1f * K);
-                    SoundBank.PlayAt("dodge", transform.position, 1f, 0.4f, 0.5f);
+                    SoundBank.PlayAt("knight_lift", transform.position, 1f, 0.8f, 0.5f);
                     gm.fx.Dust(transform.position, 14, 0.6f * K, 1.2f);
                 }
                 if (Cross(1.3f - g)) Glint(true);
@@ -795,7 +795,7 @@ public class KnightBoss : BossBase
             leapHeight = Mathf.Lerp(7f, 15f, Mathf.Clamp01(Flat(leapTo - leapFrom).magnitude / 25f));
             if (!landMarker) landMarker = KnightFX.Marker.Create(fxAdditive);
             landMarker.Show(leapTo, 2.5f * K, (2.05f - 0.8f) / tp);
-            SoundBank.PlayAt("dodge", transform.position, 1f, 0.3f, 0.4f);
+            SoundBank.PlayAt("knight_lift", transform.position, 1f, 0.7f, 0.4f);
             SoundBank.PlayAt("impact", transform.position, 0.8f, 0.5f, 0.4f);
             gm.fx.Dust(transform.position, 24, 0.9f * K, 1.6f);
             ShakeByDistance(transform.position, 0.35f);
@@ -1428,7 +1428,7 @@ public class KnightBoss : BossBase
         SoundBank.PlayAt("glint", t.position, 0.9f, perilous ? 0.8f : 1f, 0.3f);
     }
 
-    void Whoosh() { SoundBank.PlayAt("swing", weaponTip.position, 1f, 0.45f, 0.5f); }
+    void Whoosh() { SoundBank.PlayAt("knight_swing", weaponTip.position, 1f, Random.Range(0.94f, 1.05f), 0.5f); }
 
     void GroundFX(Vector3 pos, float radius, bool big)
     {
@@ -1589,6 +1589,7 @@ public class KnightBoss : BossBase
                 f.stepT = 0f;
                 f.from = f.planted;
                 f.to = desired;
+                SoundBank.PlayAt("knight_lift", f.planted, 0.45f, Random.Range(0.94f, 1.05f), 0.5f); // le mécanisme de la jambe
             }
         }
         Vector3 pos;
@@ -1601,10 +1602,8 @@ public class KnightBoss : BossBase
             {
                 f.stepping = false;
                 f.planted = f.to;
-                // pas de géant : sourd, lourd, il fait trembler l'image quand on est près
-                SoundBank.PlayAt("step", f.planted, 0.8f, Random.Range(0.55f, 0.7f), 0.5f);
-                SoundBank.PlayAt("impact", f.planted, 0.25f, Random.Range(0.45f, 0.55f), 0.6f);
-                SoundBank.PlayAt("block", f.planted, 0.08f, Random.Range(0.45f, 0.55f), 0.7f); // cliquetis de l'armure
+                // pas de géant en armure : masse d'acier, plaques, pavés, purge de vapeur (hauteur presque fixe : ralentir le son le ramollit)
+                SoundBank.PlayAt("knight_step", f.planted, 0.9f, Random.Range(0.94f, 1.05f), 0.5f);
                 ShakeByDistance(f.planted, 0.09f);
                 if (Random.value < 0.5f) gm.fx.Dust(f.planted, 3, 0.25f * K, 0.8f);
             }
