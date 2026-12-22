@@ -354,6 +354,11 @@ public static class KnightSetup
         hl.type = LightType.Point; hl.color = new Color(0.35f, 0.65f, 1f); hl.range = 12f; hl.intensity = 2.5f; hl.shadows = LightShadows.None;
         boss.heartLight = hl;
 
+        // lumière de lune réservée au chevalier (masque = calque du boss) : l'armure noire se détache
+        // dès le point d'apparition sans éclairer le sol (pas de taches blanches sur le terrain)
+        BossOnlyLight(root.transform, "Lune_Chevalier_Face", new Vector3(38f, 20f, 0f), new Color(0.62f, 0.72f, 1f), 0.55f);
+        BossOnlyLight(root.transform, "Lune_Chevalier_Contour", new Vector3(18f, 160f, 0f), new Color(0.7f, 0.82f, 1f), 1.4f);
+
         boss.core = BuildWeakPoint(boss.socketShoulderR);
 
         // collisions (les coups d'épée du joueur trouvent BossPart)
@@ -408,6 +413,17 @@ public static class KnightSetup
         PrefabUtility.SaveAsPrefabAsset(root, KnightPrefab);
         Object.DestroyImmediate(root);
         Debug.Log("[Chevalier] Prefab : " + KnightPrefab + " (" + rends.Count + " pièces)");
+    }
+
+    static void BossOnlyLight(Transform parent, string name, Vector3 euler, Color color, float intensity)
+    {
+        var go = new GameObject(name) { layer = BossLayer };
+        go.transform.SetParent(parent, false);
+        go.transform.localRotation = Quaternion.Euler(euler);
+        var l = go.AddComponent<Light>();
+        l.type = LightType.Directional; l.color = color; l.intensity = intensity;
+        l.shadows = LightShadows.None; l.cullingMask = 1 << BossLayer;
+        l.renderMode = LightRenderMode.ForcePixel;
     }
 
     static Transform Socket(string name, Transform parent, Vector3 worldPos)

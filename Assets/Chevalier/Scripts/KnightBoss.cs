@@ -1538,7 +1538,7 @@ public class KnightBoss : BossBase
         if (airborne) w = 1f;
         if (w > 0.99f)
         {
-            f.t.position = transform.TransformPoint(poseLocal);
+            f.t.position = AboveGround(transform.TransformPoint(poseLocal));
             f.planted = GroundAt(f.t.position);
             f.stepping = false;
             f.stepT = 1f;
@@ -1576,7 +1576,16 @@ public class KnightBoss : BossBase
             }
         }
         else pos = f.planted;
-        f.t.position = w > 0.01f ? Vector3.Lerp(pos, transform.TransformPoint(poseLocal), w) : pos;
+        f.t.position = w > 0.01f ? AboveGround(Vector3.Lerp(pos, transform.TransformPoint(poseLocal), w)) : pos;
+    }
+
+    // la cheville ne descend jamais sous le sol réel (pavés, marches) : sinon le pied s'enfonce quand il frappe
+    Vector3 AboveGround(Vector3 p)
+    {
+        if (rootY > 0.05f) return p;
+        float g = GroundAt(p).y;
+        if (p.y < g) p.y = g;
+        return p;
     }
 
     Vector3 GroundAt(Vector3 p)

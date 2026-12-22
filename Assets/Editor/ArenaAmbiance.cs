@@ -60,9 +60,9 @@ public static class ArenaAmbiance
     static void Atmosphere(Camera cam)
     {
         RenderSettings.ambientMode = AmbientMode.Trilight;
-        RenderSettings.ambientSkyColor = new Color(0.46f, 0.5f, 0.64f);
-        RenderSettings.ambientEquatorColor = new Color(0.3f, 0.32f, 0.38f);
-        RenderSettings.ambientGroundColor = new Color(0.05f, 0.05f, 0.06f);
+        RenderSettings.ambientSkyColor = new Color(0.56f, 0.61f, 0.76f);
+        RenderSettings.ambientEquatorColor = new Color(0.38f, 0.4f, 0.47f);
+        RenderSettings.ambientGroundColor = new Color(0.08f, 0.08f, 0.1f);
         RenderSettings.fog = true;
         RenderSettings.fogMode = FogMode.Exponential;
         RenderSettings.fogDensity = 0.010f; // lighter so the giant boss reads from across the arena
@@ -73,8 +73,9 @@ public static class ArenaAmbiance
         if (moon)
         {
             moon.color = new Color(0.55f, 0.65f, 1f);
-            moon.intensity = 0.6f;
+            moon.intensity = 0.95f; // high, even moonlight: brighter arena without spots on the ground
             moon.shadowStrength = 0.85f;
+            RenderSettings.sun = moon; // the knight's boss-only lights are brighter: keep the moon as the scene's sun
         }
     }
 

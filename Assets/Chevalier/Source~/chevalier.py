@@ -601,6 +601,13 @@ for p in PARTS.values():
         for ob in p.objs:
             ob.matrix_world = M @ ob.matrix_world
 bpy.context.view_layer.update()
+# semelles posées au sol (sinon les pieds du géant semblent s'enfoncer dans les pavés)
+for s_ in ('R', 'L'):
+    objs = PARTS['Soleret_' + s_].objs
+    low = min((ob.matrix_world @ Vector(c)).z for ob in objs for c in ob.bound_box)
+    for ob in objs:
+        ob.matrix_world = Matrix.Translation((0, 0, 0.004 - low)) @ ob.matrix_world
+bpy.context.view_layer.update()
 
 for p in PARTS.values():
     stats[p.name] = export_part(p, B, OUT, emissive_fn, pulse_fn)
