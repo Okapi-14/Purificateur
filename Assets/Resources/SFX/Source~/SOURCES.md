@@ -1,6 +1,6 @@
 # Sources des bruitages
 
-Enregistrements et échantillons distribués sous CC0 1.0, mixés par `mix.py` (couches, hauteur, écho de cour).
+Enregistrements et échantillons distribués sous CC0 1.0, mixés par `mix.py`, puis `remix.py` (sons refaits : versions B, sauf land et dash en A) et `tour3.py` (execute, hurt, slide : version C) (couches, hauteur, écho de cour).
 Collections : [Free SFX Library](https://github.com/Robj1925/free-sfx-library) (Karoryfer, Kenney, rubberduck, BB et autres, licences relevées dans ce dépôt) et [VCSL](https://github.com/sgossner/VCSL).
 Aucun crédit n'est exigé.
 
