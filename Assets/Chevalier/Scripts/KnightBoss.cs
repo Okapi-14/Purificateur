@@ -59,7 +59,11 @@ public class KnightBoss : BossBase
     public Vector3 footHomeR = new Vector3(0.22f, 0f, -0.13f), footHomeL = new Vector3(-0.22f, 0f, 0.17f);
     [Tooltip("Échelle du géant (1 = taille humaine, 4,5 ≈ 11 m)")]
     public float giantScale = 6f;
-    public float shoulderWiden = 0.145f;   // écart d'épaule ajouté par la carrure v3 (unités du modèle)
+    public float shoulderWiden = 0.145f;
+    [Tooltip("Part de posture des coups d'épée sur le corps (parades et orbes renvoyées non concernées). 0,5 = deux fois plus de coups.")]
+    public float bodyHitPostureScale = 0.5f;
+    [Tooltip("Secondes collé au boss avant qu'il ne le balaie d'un revers de main.")]
+    public float hugLimit = 2.2f;   // écart d'épaule ajouté par la carrure v3 (unités du modèle)
 
     [Header("Point faible")]
     public Transform socketShoulderR, socketShoulderL, socketHead, socketHeart;
@@ -84,7 +88,7 @@ public class KnightBoss : BossBase
     public float wakeDistance = 40f;
 
     public enum Mode { Dormant, Intro, Idle, Attack, Stagger, Recoil, Finisher, Dead }
-    public enum Atk { None, Slash, Combo, Thrust, Leap, Kick, Nova, Grab, Wave, Backstep, Bound, Orbs, Laser, Spin }
+    public enum Atk { None, Slash, Combo, Thrust, Leap, Kick, Nova, Grab, Wave, Backstep, Bound, Orbs, Laser, Spin, Backhand }
 
     [Header("Debug")]
     public Mode mode = Mode.Dormant;
@@ -109,6 +113,7 @@ public class KnightBoss : BossBase
     GameManager gm;
     KPose cur, target, snap;
     float modeT, atkT, atkPrevT, cooldownLeft = 1.5f, lastPostureGain, flinch, behindTime, curStagger, sinceBound;
+    float hugTime;
     float yaw, rootY, strafeSign = 1f, strafeT, spinFrom, spinTo;
     bool roared, hitDone, hitDone2, caught, threw, heartTorn, followUp, collapsing;
     Vector3 moveVel, leapFrom, leapTo, lungeDir;
@@ -165,6 +170,7 @@ public class KnightBoss : BossBase
         float dist = toP.magnitude;
         float angle = Vector3.SignedAngle(transform.forward, toP, Vector3.up);
         behindTime = (Mathf.Abs(angle) > 100f && dist < 3.2f * K) ? behindTime + dt : Mathf.Max(0f, behindTime - dt * 2f);
+        hugTime = dist < 1.5f * K ? hugTime + dt : Mathf.Max(0f, hugTime - dt * 1.5f);
         flinch = Mathf.Max(0f, flinch - dt * 5f);
         modeT += dt;
         sinceBound += dt;
@@ -278,13 +284,15 @@ public class KnightBoss : BossBase
         float aa = Mathf.Abs(angle);
         Atk a = Atk.None;
 
-        if (behindTime > 0.45f) a = r < 0.6f ? Atk.Spin : (phase >= 2 ? Atk.Nova : Atk.Backstep);
+        // collé à ses jambes : il le balaie d'un revers de la main gauche (imparable) pour le renvoyer au parcours
+        if (hugTime > hugLimit && lastAtk != Atk.Backhand && aa < 150f) a = Atk.Backhand;
+        else if (behindTime > 0.45f) a = r < 0.6f ? Atk.Spin : (phase >= 2 ? Atk.Nova : Atk.Backstep);
         else if (followUp && d > 2.6f)
         {
             // le joueur a fui l'explosion : il le punit à distance pendant qu'il revient
             a = phase >= 2 && r < 0.5f ? Atk.Laser : Atk.Orbs;
         }
-        else if (d < 1.2f) a = r < 0.45f ? Atk.Kick : r < 0.7f ? (phase >= 2 ? Atk.Nova : Atk.Spin) : Atk.Backstep;
+        else if (d < 1.2f) a = r < 0.4f ? Atk.Backhand : r < 0.65f ? Atk.Kick : r < 0.85f ? (phase >= 2 ? Atk.Nova : Atk.Spin) : Atk.Backstep;
         else if (d < 2.9f && aa < 70f)
         {
             float wS = 4f, wC = 3f, wN = phase >= 2 ? 1.2f : 0f, wG = phase >= 3 ? 2f : 0f, wK = 1f;
@@ -294,6 +302,7 @@ public class KnightBoss : BossBase
             float k = Random.value * (wS + wC + wN + wG + wK);
             a = k < wS ? Atk.Slash : k < wS + wC ? Atk.Combo : k < wS + wC + wN ? Atk.Nova : k < wS + wC + wN + wG ? Atk.Grab : Atk.Kick;
         }
+        else if (aa > 70f && d < 1.6f) a = r < 0.55f ? Atk.Backhand : Atk.Spin;
         else if (aa > 70f && d < 2.9f) a = Atk.Spin;
         else if (d < 6f)
         {
@@ -327,6 +336,7 @@ public class KnightBoss : BossBase
         lungeDist = 0f;
         orbCount = 0;
         if (a == Atk.Bound) sinceBound = 0f;
+        if (a == Atk.Backhand) hugTime = 0f;
     }
 
     void UpdateAttack(Vector3 toP, float dt)
@@ -435,7 +445,7 @@ public class KnightBoss : BossBase
     {
         if (mode == Mode.Stagger || mode == Mode.Recoil || mode == Mode.Dead || mode == Mode.Finisher) return;
         flinch = Mathf.Max(flinch, 0.25f);
-        AddPosture(amount);
+        AddPosture(amount * bodyHitPostureScale);
     }
 
     /// <summary>Une orbe renvoyée par une parade lui revient dans la poitrine.</summary>
@@ -590,6 +600,7 @@ public class KnightBoss : BossBase
             case Atk.Orbs: return 2.9f;
             case Atk.Laser: return 3.7f;
             case Atk.Spin: return 1.7f;
+            case Atk.Backhand: return 1.6f;
         }
         return 1f;
     }
@@ -611,6 +622,7 @@ public class KnightBoss : BossBase
             case Atk.Orbs: return 1.35f;
             case Atk.Laser: return 1.35f;
             case Atk.Spin: return 0.62f;
+            case Atk.Backhand: return 0.7f;
         }
         return 0.5f;
     }
@@ -633,6 +645,7 @@ public class KnightBoss : BossBase
             case Atk.Orbs: return true;
             case Atk.Laser: return t < 1.05f;
             case Atk.Spin: return false;
+            case Atk.Backhand: return t < 0.45f;
         }
         return false;
     }
@@ -742,6 +755,19 @@ public class KnightBoss : BossBase
                 if (Cross(0.62f - g)) Glint(false);
                 if (Cross(0.45f)) Whoosh();
                 if (!hitDone && Cross(0.62f)) { hitDone = HitSector(0f, 110f, 0.2f, 2.7f, 0f, 0.65f, 24f, 16f, false, 9f); }
+                break;
+            case Atk.Backhand:
+                // revers de la main gauche au ras du sol : imparable, il éjecte loin le joueur collé à lui
+                if (Cross(0.05f)) { Warn(lowerL, 0.7f, true, tp); SoundBank.PlayAt("roar", head.position, 0.5f, 1.7f, 0.4f); }
+                if (Cross(0.7f - g)) Glint(true, lowerL);
+                if (Cross(0.55f)) Whoosh();
+                if (!hitDone && Cross(0.7f))
+                {
+                    hitDone = HitSector(-25f, 110f, 0f, 2.1f, 0f, 0.95f, 18f, 0f, true, 22f);
+                    Vector3 c = lowerL.position; c.y = 0f;
+                    GroundFX(c, 0.9f * K, true);
+                    ShakeByDistance(c, 0.25f);
+                }
                 break;
             case Atk.Bound: BoundEvents(tp, g); break;
             case Atk.Orbs: OrbEvents(tp); break;
@@ -957,6 +983,7 @@ public class KnightBoss : BossBase
             case Atk.Grab: Lunge(f, t, 0.7f, 0.88f, 0.6f * K, dt, tp); break;
             case Atk.Wave: Lunge(f, t, 0.85f, 1.0f, 0.3f * K, dt, tp); break;
             case Atk.Kick: Lunge(f, t, 0.55f, 0.72f, 0.25f * K, dt, tp); break;
+            case Atk.Backhand: Lunge(f, t, 0.5f, 0.7f, 0.15f * K, dt, tp); break;
             case Atk.Spin:
             {
                 // demi-tour éclair vers le joueur, l'épée en avant
@@ -1228,7 +1255,7 @@ public class KnightBoss : BossBase
 
     static KPose Feet(KPose p, Vector3 r, Vector3 l, float w) { p.footR = r; p.footL = l; p.footW = w; return p; }
 
-    Key[] kSlash, kCombo, kThrust, kLeap, kKick, kNova, kGrab, kGrabHold, kWave, kBack, kBound, kOrbs, kLaser, kSpin;
+    Key[] kSlash, kCombo, kThrust, kLeap, kKick, kNova, kGrab, kGrabHold, kWave, kBack, kBound, kOrbs, kLaser, kSpin, kBackhand;
 
     // Toutes les poses visent le sol devant lui : le joueur est petit, un coup horizontal à hauteur d'épaule passerait au-dessus.
     void BuildKeys()
@@ -1310,6 +1337,12 @@ public class KnightBoss : BossBase
         var spMid = P(-0.26f, 0.08f, 28f, 0f, 14f, new Vector3(0.1f, 0.92f, 0.72f), new Vector3(0f, -0.42f, 1f), 0f, new Vector3(-0.4f, 1.05f, 0.1f));
         var spEnd = P(-0.26f, 0.08f, 26f, 42f, 14f, new Vector3(-0.22f, 1.0f, 0.5f), new Vector3(-0.9f, -0.3f, 0.15f), 0f, new Vector3(-0.45f, 1.1f, -0.05f));
         kSpin = new[] { new Key(0f, IDLE), new Key(0.3f, spWind), new Key(0.62f, spMid, true), new Key(0.75f, spEnd), new Key(1.05f, spEnd), new Key(1.7f, IDLE) };
+
+        // revers de main : le gantelet gauche part de sa hanche droite et balaie le sol devant lui vers la gauche
+        var bhWind = P(-0.12f, 0f, 12f, -38f, 6f, new Vector3(0.48f, 1.05f, -0.05f), new Vector3(0.3f, -0.5f, -0.8f), 0f, new Vector3(0.3f, 1.25f, 0.3f));
+        var bhMid = P(-0.28f, 0.08f, 28f, 0f, 14f, new Vector3(0.5f, 1.0f, 0.05f), new Vector3(0.3f, -0.5f, -0.8f), 0f, new Vector3(-0.1f, 0.95f, 0.75f));
+        var bhEnd = P(-0.24f, 0.06f, 22f, 40f, 10f, new Vector3(0.45f, 1.05f, 0.1f), new Vector3(0.3f, -0.5f, -0.8f), 0f, new Vector3(-0.85f, 1.0f, 0.35f));
+        kBackhand = new[] { new Key(0f, IDLE), new Key(0.45f, bhWind), new Key(0.7f, bhMid, true), new Key(0.82f, bhEnd), new Key(1.1f, bhEnd), new Key(1.6f, IDLE) };
     }
 
     KPose AttackPose(float t)
@@ -1330,6 +1363,7 @@ public class KnightBoss : BossBase
             case Atk.Orbs: return Track(t, kOrbs);
             case Atk.Laser: return Track(t, kLaser);
             case Atk.Spin: return Track(t, kSpin);
+            case Atk.Backhand: return Track(t, kBackhand);
         }
         return IdlePose();
     }
