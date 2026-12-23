@@ -106,6 +106,7 @@ public class KnightShots : MonoBehaviour
         LookAt(B(0f, 1.5f, 0f));
         yield return W(0.2f);
         yield return Shot("K08_vue_joueur");
+        yield return Flask();
         debugCam.enabled = true;
 
         // ---------------------------------------------------------- attaques (unités du modèle pour la distance du joueur)
@@ -264,6 +265,37 @@ public class KnightShots : MonoBehaviour
         Log("État final : " + gm.state);
         log.Close();
         Application.Quit();
+    }
+
+    /// <summary>Fiole d'énergie, vue du joueur : levée, serrée, craquée, lucioles vers le bras ; vérifie aussi le soin rendu.</summary>
+    IEnumerator Flask()
+    {
+        var pc = gm.playerCombat;
+        float max0 = pc.maxHealth, hp0 = pc.health;
+        pc.maxHealth = 100f; pc.health = 40f;
+        int n0 = pc.flasks;
+        DebugShots.HideHud = false;
+        float[] at = { 0.3f, 0.45f, 0.57f, 0.63f, 0.72f, 0.88f, 1.05f, 1.25f, 1.5f };
+        pc.StartHeal();
+        float start = Time.time;
+        for (int i = 0; i < at.Length; i++)
+        {
+            while (Time.time - start < at[i]) yield return null;
+            yield return Shot("K70_fiole_" + (char)('a' + i));
+        }
+        yield return W(1f);
+        Log("Fiole d'énergie : vie 40 -> " + pc.health.ToString("0.0") + " (attendu 80), fioles " + n0 + " -> " + pc.flasks + ", état=" + pc.cstate + ", bras rendu=" + !(pc.flaskCrush && pc.flaskCrush.arm.driven));
+
+        // touché avant qu'elle ne craque : le geste s'arrête, la fiole est gardée
+        pc.health = 60f; int n1 = pc.flasks;
+        pc.StartHeal();
+        yield return W(0.3f);
+        pc.ReceiveAttack(new AttackHit { damage = 5f, perilous = true, source = boss.transform.position });
+        yield return W(1.5f);
+        Log("Fiole interrompue : vie 60 -> " + pc.health.ToString("0.0") + " (attendu 55), fioles " + n1 + " -> " + pc.flasks + ", état=" + pc.cstate);
+        DebugShots.HideHud = true;
+        pc.flasks = pc.maxFlasks;
+        pc.maxHealth = max0; pc.health = hp0;
     }
 
     Vector3 upperPos(bool right) => right ? boss.elbowR.position : boss.elbowL.position;

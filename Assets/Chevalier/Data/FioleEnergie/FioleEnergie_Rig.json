@@ -1,0 +1,41 @@
+{
+ "bones": [
+  {
+   "name": "FioleEnergie",
+   "parent": null,
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  }
+ ],
+ "parts": [
+  {
+   "name": "Fluide",
+   "bone": "FioleEnergie",
+   "mesh": "Mesh_Fluide"
+  },
+  {
+   "name": "Verre",
+   "bone": "FioleEnergie",
+   "mesh": "Mesh_Verre"
+  },
+  {
+   "name": "Haut",
+   "bone": "FioleEnergie",
+   "mesh": "Mesh_Haut"
+  },
+  {
+   "name": "Bas",
+   "bone": "FioleEnergie",
+   "mesh": "Mesh_Bas"
+  }
+ ]
+}

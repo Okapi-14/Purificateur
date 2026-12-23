@@ -104,3 +104,5 @@ Aucun crédit n'est exigé.
 - https://raw.githubusercontent.com/Robj1925/free-sfx-library/main/sounds/lavender-cc0-sounds/100-CC0-SFX/metal_06.ogg
 - https://raw.githubusercontent.com/Robj1925/free-sfx-library/main/sounds/lavender-cc0-sounds/100-CC0-wood-metal-SFX/metal_sheet_06.ogg
 - https://raw.githubusercontent.com/sgossner/VCSL/master/Idiophones/Struck%20Idiophones/Gong%202/scrape1.mp3
+
+`fiole.py` (fiole d'énergie : flask_grab, flask_crack, flask_heal) réutilise les mixages ci-dessus et les trois enregistrements bfh1_glass_breaking_01, 03 et 04, déjà listés.

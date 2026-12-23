@@ -330,18 +330,18 @@ public class HUD : MonoBehaviour
         GUI.color = Color.white;
         GUI.DrawTexture(new Rect(ox, oy, artVie.width * k, artVie.height * k), artVie);
 
-        // fioles : verre orange serti de fer, éteintes quand vides
+        // fioles d'énergie : fluide bleu serti de fer, éteintes quand vides
         float fs = (artFiole ? artFiole.width : 56f) * FioleScale;
         for (int i = 0; i < pc.maxFlasks; i++)
         {
             bool full = i < pc.flasks;
             var c = new Vector2(ox + VieFlasks.x * k + i * fs * 1.05f, oy + VieFlasks.y * k);
             float glow = full ? 0.85f + 0.15f * Mathf.Sin(Time.time * 2.5f + i) : 0f;
-            GUI.color = full ? new Color(1f, 0.55f, 0.15f, glow) : new Color(0.12f, 0.1f, 0.09f, 0.9f);
+            GUI.color = full ? new Color(0.2f, 0.55f, 1f, glow) : new Color(0.08f, 0.09f, 0.12f, 0.9f);
             GUI.DrawTexture(new Rect(c.x + 6f * FioleScale, c.y + 9f * FioleScale, 44f * FioleScale, 44f * FioleScale), texDisc);
             if (full)
             {
-                GUI.color = new Color(1f, 0.7f, 0.3f, 0.35f * glow);
+                GUI.color = new Color(0.35f, 0.7f, 1f, 0.35f * glow);
                 GUI.DrawTexture(new Rect(c.x - 6f, c.y - 3f, fs + 12f, fs + 12f), texDisc);
             }
             GUI.color = Color.white;
