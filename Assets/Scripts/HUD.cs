@@ -1,11 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Text.RegularExpressions;
 using UnityEngine;
 
 /// <summary>
 /// Whole UI in IMGUI (no package needed): health, flasks, boss posture, weak point marker,
-/// directional edge-of-screen attack warnings (white = parry, red = perilous), screen flashes,
-/// title / pause (accessibility settings) / death / victory screens.
+/// soft edge-of-screen glows (white = parry, red = perilous; the boss itself carries the main signal),
+/// screen flashes, cinematic bars, death / victory screens. The title and pause menus are in GameMenu.
 /// Designed on a 1920x1080 virtual canvas and scaled to the real screen.
 /// </summary>
 public class HUD : MonoBehaviour
@@ -25,14 +26,23 @@ public class HUD : MonoBehaviour
     static readonly Rect VieFill = new Rect(66, 186, 654, 26);      // zone de remplissage dans HUD_Vie (px de la texture)
     static readonly Vector2 VieFlasks = new Vector2(160, 228);
     static readonly Rect BossFill = new Rect(170, 140, 660, 10);    // zone de remplissage dans HUD_Boss
-    GUIStyle sTitle, sBig, sMid, sSmall, sTiny, sCenter, sButton, sLabelLeft;
+    // Polices gothiques (Resources/Fonts) : Titre pour les grands titres, Texte (plus lisible) pour le reste.
+    internal GUIStyle sTitle, sBig, sMid, sSmall, sTiny, sCenter, sLabelLeft, sLabelRight, sMenu, sMenuSmall;
+
+    /// <summary>Cinématique : cache tout l'ATH et fait glisser deux bandes noires.</summary>
+    public static bool Cinematic;
+    float cineBars;
+
+    GameMenu menu;
+    public GameMenu Menu => menu ??= new GameMenu(this);
+    static bool MenuOpen => GameManager.I && (GameManager.I.state == GameState.Title || GameManager.I.state == GameState.Paused);
     float scale, W, H;
 
     Color flashColor; float flashAlpha, flashDur = 0.2f, flashStart;
-    float hurtAlpha, dodgeAlpha, parryTextT = -10f, breakTextT = -10f;
+    float hurtAlpha, dodgeAlpha, breakTextT = -10f;
     bool bossVisible;
     float bossShownAt;
-    string msgTitle, msgHint; float msgT = -100f;
+    string msgTitle; float msgT = -100f;
 
     // ------------------------------------------------------------------ API
 
@@ -44,16 +54,19 @@ public class HUD : MonoBehaviour
     public void Flash(Color c, float duration) { flashColor = c; flashAlpha = c == Color.white ? 0.28f : 0.35f; flashDur = duration; flashStart = Time.unscaledTime; }
     public void Hurt(float amount) { hurtAlpha = Mathf.Max(hurtAlpha, amount); }
     public void DodgeFlash() { dodgeAlpha = 1f; }
-    public void ParryText() { parryTextT = Time.unscaledTime; }
+    /// <summary>La parade se lit sur l'impact, le son et le boss : plus de texte à l'écran.</summary>
+    public void ParryText() { }
     public void BreakText() { breakTextT = Time.unscaledTime; }
     public void ShowBoss() { bossVisible = true; bossShownAt = Time.unscaledTime; }
     public void HideBoss() { bossVisible = false; }
-    public void PhaseMessage(string title, string hint) { msgTitle = title; msgHint = hint; msgT = Time.unscaledTime; }
+    /// <summary>Annonce un titre. L'indice (hint) n'est plus affiché : le jeu montre l'objectif au lieu de l'écrire.</summary>
+    public void PhaseMessage(string title, string hint) { msgTitle = title; msgT = Time.unscaledTime; }
 
     // ------------------------------------------------------------------ setup
 
     void Awake()
     {
+        Cinematic = false;
         white = Texture2D.whiteTexture;
         texL = Gradient(64, 1, (x, y) => Mathf.Pow(1f - x, 1.6f));
         texR = Gradient(64, 1, (x, y) => Mathf.Pow(x, 1.6f));
@@ -95,22 +108,54 @@ public class HUD : MonoBehaviour
     void BuildStyles()
     {
         if (sTitle != null) return;
-        sTitle = new GUIStyle(GUI.skin.label) { fontSize = 96, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
-        sBig = new GUIStyle(sTitle) { fontSize = 64 };
-        sMid = new GUIStyle(GUI.skin.label) { fontSize = 30, alignment = TextAnchor.MiddleCenter, wordWrap = true };
-        sSmall = new GUIStyle(GUI.skin.label) { fontSize = 22, alignment = TextAnchor.MiddleCenter, wordWrap = true };
-        sTiny = new GUIStyle(GUI.skin.label) { fontSize = 18, alignment = TextAnchor.MiddleLeft };
-        sCenter = new GUIStyle(GUI.skin.label) { fontSize = 20, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
-        sLabelLeft = new GUIStyle(GUI.skin.label) { fontSize = 22, alignment = TextAnchor.MiddleLeft, wordWrap = true };
-        sButton = new GUIStyle(GUI.skin.button) { fontSize = 26 };
-        foreach (var s in new[] { sTitle, sBig, sMid, sSmall, sTiny, sCenter, sLabelLeft }) s.normal.textColor = Color.white;
+        var title = Resources.Load<Font>("Fonts/Gothique_Titre");
+        var text = Resources.Load<Font>("Fonts/Gothique_Texte");
+        sTitle = Style(title, 150, TextAnchor.MiddleCenter);
+        sBig = Style(title, 84, TextAnchor.MiddleCenter);
+        sMid = Style(text, 36, TextAnchor.MiddleCenter);
+        sSmall = Style(text, 28, TextAnchor.MiddleCenter);
+        sTiny = Style(text, 22, TextAnchor.MiddleLeft);
+        sCenter = Style(text, 28, TextAnchor.MiddleCenter);
+        sLabelLeft = Style(text, 34, TextAnchor.MiddleLeft);
+        sLabelRight = Style(text, 34, TextAnchor.MiddleRight);
+        sMenu = Style(text, 52, TextAnchor.MiddleCenter);
+        sMenuSmall = Style(text, 38, TextAnchor.MiddleCenter);
     }
+
+    static GUIStyle Style(Font font, int size, TextAnchor anchor)
+    {
+        var s = new GUIStyle(GUI.skin.label) { fontSize = size, alignment = anchor, wordWrap = false, clipping = TextClipping.Overflow };
+        if (font) s.font = font;
+        s.normal.textColor = Color.white;
+        return s;
+    }
+
+    // Les capitales gothiques à la suite sont illisibles : les textes tout en majuscules passent en bas de casse.
+    static string SentenceCase(string s)
+    {
+        if (string.IsNullOrEmpty(s) || s != s.ToUpperInvariant()) return s;
+        return char.ToUpperInvariant(s[0]) + s.Substring(1).ToLowerInvariant();
+    }
+
+    static string NameCase(string s)
+    {
+        if (string.IsNullOrEmpty(s) || s != s.ToUpperInvariant()) return s;
+        var parts = Regex.Split(s.ToLowerInvariant(), "([ -])");
+        for (int i = 0; i < parts.Length; i++)
+            if (parts[i].Length > 0 && (i == 0 || !Regex.IsMatch(parts[i], "^(le|la|les|de|du|des|au|aux)$")))
+                parts[i] = char.ToUpperInvariant(parts[i][0]) + parts[i].Substring(1);
+        return string.Concat(parts);
+    }
+
+    static string ActionText(string s) => s.Replace("[Clic]", "[" + KeyBinds.Name(GameAction.Attack) + "]");
 
     void Update()
     {
         float dt = Time.unscaledDeltaTime;
         hurtAlpha = Mathf.Max(0f, hurtAlpha - dt * 1.6f);
         dodgeAlpha = Mathf.Max(0f, dodgeAlpha - dt * 4f);
+        cineBars = Mathf.MoveTowards(cineBars, Cinematic ? 1f : 0f, dt * 1.5f);
+        if (MenuOpen) Menu.Tick(); else Menu.Close();
         for (int i = warnings.Count - 1; i >= 0; i--)
             if (Time.time > warnings[i].impact + 0.25f) warnings.RemoveAt(i);
     }
@@ -130,7 +175,13 @@ public class HUD : MonoBehaviour
         if (DebugShots.HideHud) return;
 
         DrawOverlays();
-        if (gm.state == GameState.Playing || gm.state == GameState.Paused || gm.state == GameState.Dead)
+        if (cineBars > 0f)
+        {
+            float bar = H * 0.12f * Mathf.SmoothStep(0f, 1f, cineBars);
+            Rect(0, 0, W, bar, Color.black);
+            Rect(0, H - bar, W, bar, Color.black);
+        }
+        if (!Cinematic && (gm.state == GameState.Playing || gm.state == GameState.Dead))
         {
             DrawWarnings();
             DrawCoreMarker();
@@ -142,21 +193,21 @@ public class HUD : MonoBehaviour
 
         switch (gm.state)
         {
-            case GameState.Title: DrawTitle(); break;
-            case GameState.Paused: DrawPause(); break;
+            case GameState.Title:
+            case GameState.Paused: Menu.Draw(W, H); break;
             case GameState.Dead: DrawDead(); break;
             case GameState.Victory: DrawVictory(); break;
         }
         GUI.color = Color.white;
     }
 
-    void Rect(float x, float y, float w, float h, Color c)
+    internal void Rect(float x, float y, float w, float h, Color c)
     {
         GUI.color = c;
         GUI.DrawTexture(new Rect(x, y, w, h), white);
     }
 
-    void Text(Rect r, string s, GUIStyle st, Color c, bool shadow = true)
+    internal void Text(Rect r, string s, GUIStyle st, Color c, bool shadow = true)
     {
         if (shadow)
         {
@@ -167,7 +218,7 @@ public class HUD : MonoBehaviour
         GUI.Label(r, s, st);
     }
 
-    void Diamond(Vector2 c, float size, Color col)
+    internal void Diamond(Vector2 c, float size, Color col)
     {
         var m = GUI.matrix;
         GUIUtility.RotateAroundPivot(45f, c * scale);
@@ -207,8 +258,6 @@ public class HUD : MonoBehaviour
         var cam = gm.playerCombat ? gm.playerCombat.cam : Camera.main;
         if (!cam) return;
         float intensity = gm.warningIntensity;
-        bool anyPeril = false, anyNormal = false;
-        float centerAlpha = 0f;
 
         foreach (var w in warnings)
         {
@@ -218,6 +267,7 @@ public class HUD : MonoBehaviour
             float g = now - (w.impact - 0.3f);
             a += Mathf.Exp(-(g * g) / (2f * 0.05f * 0.05f)) * 0.7f; // glint pulse
             if (now > w.impact) a *= 1f - Mathf.Clamp01((now - w.impact) / 0.25f);
+            if (w.perilous) a *= 0.35f; // rouge discret : c'est le boss qui prévient
             a = Mathf.Clamp01(a * intensity);
             if (a <= 0.001f) continue;
 
@@ -239,19 +289,6 @@ public class HUD : MonoBehaviour
             GUI.color = new Color(c.r, c.g, c.b, a * back);
             GUI.DrawTexture(new Rect(0, H - edgeH, W, edgeH), texB);
 
-            if (w.perilous) anyPeril = true; else anyNormal = true;
-            centerAlpha = Mathf.Max(centerAlpha, a);
-        }
-
-        // Center danger symbol: always for perilous attacks, optional for all attacks.
-        if (anyPeril || (anyNormal && gm.centerSymbol))
-        {
-            Vector2 c = new Vector2(W / 2f, H / 2f - 130f);
-            Color col = anyPeril ? new Color(0.9f, 0.08f, 0.05f, centerAlpha) : new Color(1f, 0.9f, 0.7f, centerAlpha);
-            Diamond(c, 62f, new Color(0f, 0f, 0f, centerAlpha * 0.6f));
-            Diamond(c, 54f, col);
-            Text(new Rect(c.x - 40, c.y - 40, 80, 80), "!", sBig, new Color(1f, 1f, 1f, centerAlpha), false);
-            if (anyPeril) Text(new Rect(c.x - 200, c.y + 34, 400, 30), "PÉRILLEUX : ESQUIVEZ", sCenter, new Color(1f, 0.3f, 0.25f, centerAlpha));
         }
     }
 
@@ -273,7 +310,7 @@ public class HUD : MonoBehaviour
         Color cc = gm.boss.CoreColor;
         Diamond(p, size * pulse, new Color(cc.r, cc.g, cc.b, a));
         if (targetable)
-            Text(new Rect(W / 2f - 300, H / 2f + 40, 600, 36), gm.boss.CoreActionText, sCenter, Color.Lerp(gm.boss.CoreColor, Color.white, 0.25f));
+            Text(new Rect(W / 2f - 300, H / 2f + 40, 600, 36), ActionText(gm.boss.CoreActionText), sCenter, Color.Lerp(gm.boss.CoreColor, Color.white, 0.25f));
     }
 
     void DrawCrosshair()
@@ -286,12 +323,6 @@ public class HUD : MonoBehaviour
         {
             Rect(W / 2f - 22f, H / 2f + 14f, 44f, 3f, new Color(0.8f, 0.9f, 1f, 0.8f));
         }
-        float since = Time.unscaledTime - parryTextT;
-        if (since < 0.6f)
-        {
-            float a = 1f - since / 0.6f;
-            Text(new Rect(W / 2f - 150, H / 2f - 80 - since * 30f, 300, 40), "PARADE", sCenter, new Color(1f, 0.95f, 0.8f, a));
-        }
     }
 
     void DrawPlayerBars()
@@ -299,7 +330,7 @@ public class HUD : MonoBehaviour
         if (artVie) { DrawPlayerBarsOrne(); return; }
         var pc = GameManager.I.playerCombat;
         float x = 48f, y = H - 78f, w = 380f, h = 16f;
-        Text(new Rect(x, y - 30, 200, 26), "VITALITÉ", sTiny, new Color(1f, 1f, 1f, 0.8f));
+        Text(new Rect(x, y - 30, 200, 26), "Vitalité", sTiny, new Color(1f, 1f, 1f, 0.8f));
         Rect(x - 2, y - 2, w + 4, h + 4, new Color(0f, 0f, 0f, 0.6f));
         Rect(x, y, w, h, new Color(0.15f, 0.05f, 0.05f, 0.9f));
         Rect(x, y, w * Mathf.Clamp01(pc.DisplayHealth / pc.maxHealth), h, new Color(1f, 0.85f, 0.7f, 0.9f));
@@ -310,7 +341,6 @@ public class HUD : MonoBehaviour
             Rect(x + i * 30f, y + 28f, 22f, 22f, new Color(0f, 0f, 0f, 0.6f));
             Rect(x + i * 30f + 3f, y + 31f, 16f, 16f, full ? new Color(1f, 0.6f, 0.2f, 1f) : new Color(0.25f, 0.2f, 0.18f, 0.8f));
         }
-        Text(new Rect(x + pc.maxFlasks * 30f + 6f, y + 26f, 200, 26), "[R] soin", sTiny, new Color(1f, 1f, 1f, 0.6f));
     }
 
     /// Barre de vie en haut à gauche, sertie dans la demi-fleur de lys en fer forgé.
@@ -347,7 +377,6 @@ public class HUD : MonoBehaviour
             GUI.color = Color.white;
             if (artFiole) GUI.DrawTexture(new Rect(c.x, c.y, fs, fs), artFiole);
         }
-        Text(new Rect(ox + VieFlasks.x * k + pc.maxFlasks * fs * 1.05f + 4f, oy + VieFlasks.y * k + fs * 0.25f, 200, 26), "[R] soin", sTiny, new Color(1f, 0.9f, 0.8f, 0.55f));
     }
 
     void DrawBoss()
@@ -359,7 +388,7 @@ public class HUD : MonoBehaviour
         float a = Mathf.Clamp01((Time.unscaledTime - bossShownAt) / 0.8f);
         float w = 560f, h = 10f, cx = W / 2f, y = 64f;
 
-        Text(new Rect(cx - 300, 14, 600, 40), b.bossName, sCenter, new Color(1f, 0.92f, 0.85f, a));
+        Text(new Rect(cx - 300, 14, 600, 40), NameCase(b.bossName), sCenter, new Color(1f, 0.92f, 0.85f, a));
         // Cores remaining (3 phases).
         for (int i = 0; i < 3; i++)
         {
@@ -381,16 +410,14 @@ public class HUD : MonoBehaviour
         float fw = w * r;
         Rect(cx - fw / 2, y, fw, h, pc);
         Rect(cx - 1, y - 4, 2, h + 8, new Color(1f, 1f, 1f, 0.5f * a));
-        Text(new Rect(cx - 100, y + 12, 200, 24), "POSTURE", sTiny.Center(), new Color(1f, 1f, 1f, 0.5f * a));
+        Text(new Rect(cx - 100, y + 12, 200, 24), "Posture", sTiny.Center(), new Color(1f, 1f, 1f, 0.5f * a));
 
         float since = Time.unscaledTime - breakTextT;
         if (since < 1.6f)
         {
             float k = since < 0.15f ? since / 0.15f : 1f - Mathf.Clamp01((since - 1.1f) / 0.5f);
-            Text(new Rect(cx - 500, H / 2f - 260, 1000, 120), "POSTURE BRISÉE", sBig, new Color(1f, 0.75f, 0.3f, k));
+            Text(new Rect(cx - 500, H / 2f - 260, 1000, 120), "Posture brisée", sBig, new Color(1f, 0.75f, 0.3f, k));
         }
-        if (b.Staggered)
-            Text(new Rect(cx - 400, H / 2f + 80, 800, 34), "Le cœur est exposé : frappez-le !", sSmall, new Color(1f, 0.75f, 0.35f, 0.7f + 0.3f * Mathf.Sin(Time.time * 8f)));
     }
 
     /// Barre de posture du boss sous un fronton forgé (fleur de lys et rinceaux).
@@ -417,7 +444,7 @@ public class HUD : MonoBehaviour
         GUI.DrawTexture(new Rect(ox, oy, w, artBoss.height * k), artBoss);
 
         float ny = f.yMax + 10f;
-        Text(new Rect(cx - 300, ny, 600, 34), b.bossName.ToUpperInvariant(), sCenter, new Color(0.95f, 0.85f, 0.7f, a));
+        Text(new Rect(cx - 400, ny - 4f, 800, 40), NameCase(b.bossName), sMid, new Color(0.95f, 0.85f, 0.7f, a));
         for (int i = 0; i < 3; i++)
         {
             bool alive = i >= b.phase - 1;
@@ -430,10 +457,8 @@ public class HUD : MonoBehaviour
         if (since < 1.6f)
         {
             float kk = since < 0.15f ? since / 0.15f : 1f - Mathf.Clamp01((since - 1.1f) / 0.5f);
-            Text(new Rect(cx - 500, H / 2f - 260, 1000, 120), "POSTURE BRISÉE", sBig, new Color(1f, 0.75f, 0.3f, kk));
+            Text(new Rect(cx - 500, H / 2f - 260, 1000, 120), "Posture brisée", sBig, new Color(1f, 0.75f, 0.3f, kk));
         }
-        if (b.Staggered)
-            Text(new Rect(cx - 400, H / 2f + 80, 800, 34), "Le cœur est exposé : frappez-le !", sSmall, new Color(1f, 0.75f, 0.35f, 0.7f + 0.3f * Mathf.Sin(Time.time * 8f)));
     }
 
     void DrawMessages()
@@ -441,87 +466,31 @@ public class HUD : MonoBehaviour
         float t = Time.unscaledTime - msgT;
         if (t > 5.5f || string.IsNullOrEmpty(msgTitle)) return;
         float a = Mathf.Clamp01(t / 0.4f) * (1f - Mathf.Clamp01((t - 4.5f) / 1f));
-        Text(new Rect(W / 2f - 600, 150, 1200, 110), msgTitle, sBig, new Color(1f, 0.92f, 0.85f, a));
-        Text(new Rect(W / 2f - 520, 250, 1040, 70), msgHint, sSmall, new Color(1f, 0.75f, 0.45f, a));
+        var b = GameManager.I.boss;
+        string title = b && msgTitle == b.bossName ? NameCase(msgTitle) : SentenceCase(msgTitle);
+        Text(new Rect(W / 2f - 800, 210, 1600, 120), title, sBig, new Color(1f, 0.92f, 0.85f, a));
     }
 
     // ------------------------------------------------------------------ screens
 
     void Dim(float a) { Rect(0, 0, W, H, new Color(0.02f, 0.03f, 0.05f, a)); }
 
-    void DrawTitle()
+    /// <summary>Fond des menus : scène assombrie, bords plus noirs.</summary>
+    internal void Shade(float a)
     {
-        Dim(0.78f);
-        Text(new Rect(0, 120, W, 140), "PURIFICATEUR", sTitle, new Color(1f, 0.9f, 0.8f));
-        Text(new Rect(0, 240, W, 50), GameManager.I.boss ? GameManager.I.boss.TitleLine : "Prototype", sMid, new Color(1f, 0.6f, 0.25f));
-
-        string[,] rows =
-        {
-            { "ZQSD / WASD", "Se déplacer" },
-            { "Espace", "Sauter, double saut, wall climb (face à un mur)" },
-            { "Saut le long d'un mur", "Wallrun (maintenir avancer)" },
-            { "Maj", "Dash / esquive (invulnérable un court instant)" },
-            { "Ctrl ou C", "S'accroupir, glisser en courant" },
-            { "Clic gauche", "Attaquer (combo de 3)" },
-            { "Clic droit", "Bloquer. Juste avant l'impact : PARADE" },
-            { "Clic près du cœur", "Briser le cœur (phase suivante)" },
-            { "R", "Soin (3 fioles)" },
-            { "Échap", "Pause et réglages" },
-        };
-        float y = 330f, x = W / 2f - 420f;
-        for (int i = 0; i < rows.GetLength(0); i++)
-        {
-            Text(new Rect(x, y + i * 38f, 300, 34), rows[i, 0], sLabelLeft, new Color(1f, 0.75f, 0.45f));
-            Text(new Rect(x + 310, y + i * 38f, 600, 34), rows[i, 1], sLabelLeft, Color.white);
-        }
-        Text(new Rect(0, 740, W, 70), "Signal blanc : parez ou bloquez.   Signal rouge : esquivez, sautez ou fuyez.\nLe cœur du boss change de place à chaque phase.", sSmall, new Color(0.85f, 0.88f, 0.95f));
-        float a = 0.6f + 0.4f * Mathf.Sin(Time.unscaledTime * 3f);
-        Text(new Rect(0, 860, W, 50), "Cliquez pour commencer", sMid, new Color(1f, 1f, 1f, a));
+        Dim(a);
+        GUI.color = new Color(0f, 0f, 0f, 0.85f);
+        GUI.DrawTexture(new Rect(0, 0, W, H), texVignette);
     }
 
-    void DrawPause()
+    /// <summary>Fleur de lys et rinceaux du fronton du boss, sans la jauge.</summary>
+    internal void Ornament(float cx, float y, float k)
     {
-        var gm = GameManager.I;
-        Dim(0.75f);
-        Text(new Rect(0, 90, W, 100), "PAUSE", sBig, Color.white);
-        float x = W / 2f - 300f, y = 230f, w = 600f;
-
+        if (!artBoss) return;
+        const float keep = 130f / 170f; // la jauge occupe le bas de la texture
         GUI.color = Color.white;
-        if (GUI.Button(new Rect(x, y, w, 56), "Reprendre", sButton)) gm.SetState(GameState.Playing);
-        if (GUI.Button(new Rect(x, y + 70, w, 56), "Recommencer le combat", sButton)) gm.Restart();
-        y += 170f;
-
-        Text(new Rect(x, y, w, 30), "Sensibilité de la souris : " + gm.sensitivity.ToString("0.0"), sLabelLeft, Color.white);
-        GUI.color = Color.white;
-        gm.sensitivity = GUI.HorizontalSlider(new Rect(x, y + 36, w, 24), gm.sensitivity, 0.3f, 6f);
-        y += 74f;
-        Text(new Rect(x, y, w, 30), "Intensité des alertes en bord d'écran : " + Mathf.RoundToInt(gm.warningIntensity * 100f) + " %", sLabelLeft, Color.white);
-        GUI.color = Color.white;
-        gm.warningIntensity = GUI.HorizontalSlider(new Rect(x, y + 36, w, 24), gm.warningIntensity, 0f, 2f);
-        y += 74f;
-        Text(new Rect(x, y, w, 30), "Champ de vision : " + Mathf.RoundToInt(gm.fov), sLabelLeft, Color.white);
-        GUI.color = Color.white;
-        gm.fov = GUI.HorizontalSlider(new Rect(x, y + 36, w, 24), gm.fov, 70f, 110f);
-        y += 80f;
-        GUI.color = Color.white;
-        gm.centerSymbol = GUI.Toggle(new Rect(x, y, w, 36), gm.centerSymbol, "  Symbole d'alerte au centre pour toutes les attaques", sToggle());
-        gm.invertY = GUI.Toggle(new Rect(x, y + 44, w, 36), gm.invertY, "  Inverser l'axe vertical", sToggle());
-        y += 110f;
-        GUI.color = Color.white;
-        if (GUI.Button(new Rect(x, y, w, 56), "Quitter le jeu", sButton)) Application.Quit();
-        Text(new Rect(0, H - 60, W, 30), "Échap pour reprendre", sSmall, new Color(1f, 1f, 1f, 0.6f));
-    }
-
-    GUIStyle toggleStyle;
-    GUIStyle sToggle()
-    {
-        if (toggleStyle == null)
-        {
-            toggleStyle = new GUIStyle(GUI.skin.toggle) { fontSize = 22 };
-            toggleStyle.normal.textColor = Color.white;
-            toggleStyle.onNormal.textColor = new Color(1f, 0.75f, 0.45f);
-        }
-        return toggleStyle;
+        float w = artBoss.width * k, h = artBoss.height * keep * k;
+        GUI.DrawTextureWithTexCoords(new Rect(cx - w / 2f, y, w, h), artBoss, new Rect(0f, 1f - keep, 1f, keep));
     }
 
     void DrawDead()
@@ -529,7 +498,7 @@ public class HUD : MonoBehaviour
         var gm = GameManager.I;
         float t = Mathf.Clamp01((Time.unscaledTime - deadShownAt()) / 1.2f);
         Rect(0, 0, W, H, new Color(0.15f, 0f, 0f, 0.55f * t));
-        Text(new Rect(0, 330, W, 140), "MORT", sTitle, new Color(0.85f, 0.1f, 0.08f, t));
+        Text(new Rect(0, 330, W, 140), "Mort", sTitle, new Color(0.85f, 0.1f, 0.08f, t));
         Text(new Rect(0, 470, W, 50), gm.boss ? gm.boss.DeathLine : "", sMid, new Color(1f, 0.85f, 0.8f, t));
         Text(new Rect(0, 540, W, 40), "Morts : " + GameManager.deaths, sSmall, new Color(1f, 1f, 1f, 0.7f * t));
         if (t >= 1f) Text(new Rect(0, 640, W, 50), "Cliquez pour réessayer", sMid, new Color(1f, 1f, 1f, 0.6f + 0.4f * Mathf.Sin(Time.unscaledTime * 3f)));
@@ -546,7 +515,7 @@ public class HUD : MonoBehaviour
     {
         var gm = GameManager.I;
         Dim(0.65f);
-        Text(new Rect(0, 220, W, 140), gm.boss ? gm.boss.VictoryTitle : "VICTOIRE", sTitle, new Color(1f, 0.75f, 0.35f));
+        Text(new Rect(0, 220, W, 140), SentenceCase(gm.boss ? gm.boss.VictoryTitle : "Victoire"), sTitle, new Color(1f, 0.75f, 0.35f));
         int m = Mathf.FloorToInt(gm.runTime / 60f), s = Mathf.FloorToInt(gm.runTime % 60f);
         string stats = "Temps : " + m + " min " + s.ToString("00") + " s\n"
                      + "Parades : " + gm.parries + "     Blocages : " + gm.blocks + "\n"

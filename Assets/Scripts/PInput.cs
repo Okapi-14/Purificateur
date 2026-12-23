@@ -2,7 +2,7 @@ using UnityEngine;
 
 /// <summary>
 /// Central input snapshot, refreshed once per frame by GameManager.
-/// Supports AZERTY (ZQSD) and QWERTY (WASD) at the same time.
+/// Keys come from KeyBinds (AZERTY and QWERTY at the same time by default, rebindable in the menu).
 /// A test bot can replace the real input through botFill.
 /// </summary>
 public static class PInput
@@ -29,20 +29,20 @@ public static class PInput
         }
 
         float x = 0f, z = 0f;
-        if (Input.GetKey(KeyCode.D) || Input.GetKey(KeyCode.RightArrow)) x += 1f;
-        if (Input.GetKey(KeyCode.Q) || Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.LeftArrow)) x -= 1f;
-        if (Input.GetKey(KeyCode.Z) || Input.GetKey(KeyCode.W) || Input.GetKey(KeyCode.UpArrow)) z += 1f;
-        if (Input.GetKey(KeyCode.S) || Input.GetKey(KeyCode.DownArrow)) z -= 1f;
+        if (KeyBinds.Held(GameAction.Right)) x += 1f;
+        if (KeyBinds.Held(GameAction.Left)) x -= 1f;
+        if (KeyBinds.Held(GameAction.Forward)) z += 1f;
+        if (KeyBinds.Held(GameAction.Back)) z -= 1f;
         move = Vector2.ClampMagnitude(new Vector2(x, z), 1f);
         look = new Vector2(Input.GetAxisRaw("Mouse X"), Input.GetAxisRaw("Mouse Y"));
 
-        jumpDown = Input.GetKeyDown(KeyCode.Space);
-        dashDown = Input.GetKeyDown(KeyCode.LeftShift) || Input.GetKeyDown(KeyCode.RightShift);
-        crouchHeld = Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.C);
-        crouchDown = Input.GetKeyDown(KeyCode.LeftControl) || Input.GetKeyDown(KeyCode.C);
-        attackDown = Input.GetMouseButtonDown(0);
-        blockDown = Input.GetMouseButtonDown(1);
-        blockHeld = Input.GetMouseButton(1);
-        healDown = Input.GetKeyDown(KeyCode.R);
+        jumpDown = KeyBinds.Down(GameAction.Jump);
+        dashDown = KeyBinds.Down(GameAction.Dash);
+        crouchHeld = KeyBinds.Held(GameAction.Crouch);
+        crouchDown = KeyBinds.Down(GameAction.Crouch);
+        attackDown = KeyBinds.Down(GameAction.Attack);
+        blockDown = KeyBinds.Down(GameAction.Block);
+        blockHeld = KeyBinds.Held(GameAction.Block);
+        healDown = KeyBinds.Down(GameAction.Heal);
     }
 }
