@@ -80,6 +80,7 @@ public class KnightShots : MonoBehaviour
         yield return Shot("L03_lumieres_sol");
 
         // ---------------------------------------------------------- réveil
+        debugCam.enabled = false;   // sinon les captures C0x viennent de la caméra fixe de L03
         boss.aiEnabled = true;
         gm.player.Teleport(B(0f, 0f, 5f), boss.transform.eulerAngles.y + 180f);
         float t0 = Time.time;
