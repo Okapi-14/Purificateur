@@ -60,6 +60,8 @@ public class KnightBoss : BossBase
     [Tooltip("Échelle du géant (1 = taille humaine, 4,5 ≈ 11 m)")]
     public float giantScale = 6f;
     public float shoulderWiden = 0.145f;
+    [Tooltip("Angle avant-bras / lame permis par le poignet (degrés).")]
+    public float wristMin = 62f, wristMax = 128f;
     [Tooltip("Part de posture des coups d'épée sur le corps (parades et orbes renvoyées non concernées). 0,5 = deux fois plus de coups.")]
     public float bodyHitPostureScale = 0.5f;
     [Tooltip("Secondes collé au boss avant qu'il ne le balaie d'un revers de main.")]
@@ -114,6 +116,10 @@ public class KnightBoss : BossBase
     KPose cur, target, snap;
     float modeT, atkT, atkPrevT, cooldownLeft = 1.5f, lastPostureGain, flinch, behindTime, curStagger, sinceBound;
     float hugTime;
+    bool introCine, coreRose;
+    KnightIntroCinematic cinematic;
+    float tellStart = -10f, tellEnd = -10f; bool tellPeril;
+    static readonly Color TellRed = new Color(5f, 0.22f, 0.12f), TellWhite = new Color(3.2f, 3.4f, 3.8f);
     float yaw, rootY, strafeSign = 1f, strafeT, spinFrom, spinTo;
     bool roared, hitDone, hitDone2, caught, threw, heartTorn, followUp, collapsing;
     Vector3 moveVel, leapFrom, leapTo, lungeDir;
@@ -164,6 +170,7 @@ public class KnightBoss : BossBase
         float dt = Time.deltaTime;
         if (dt <= 0f) return;
         Vector3 prevPos = transform.position;
+        UpdateTell();
 
         Vector3 pp = gm.player.transform.position;
         Vector3 toP = Flat(pp - transform.position);
@@ -183,7 +190,18 @@ public class KnightBoss : BossBase
         {
             case Mode.Dormant:
                 target = KneelPose(true);
-                if (gm.Playing && aiEnabled && (dist < wakeDistance || gm.runTime > 12f)) SetMode(Mode.Intro);
+                if (gm.Playing && aiEnabled && (dist < wakeDistance || gm.runTime > 12f))
+                {
+                    SetMode(Mode.Intro);
+                    introCine = !KnightIntroCinematic.Skip;
+                    if (introCine)
+                    {
+                        // le cœur attend dans sa cage : la cinématique le montre monter dans l'épaule droite
+                        if (core) core.MoveTo(socketHeart, Vector3.zero, 0.01f, false);
+                        if (!cinematic) cinematic = gameObject.AddComponent<KnightIntroCinematic>();
+                        cinematic.Play(this);
+                    }
+                }
                 break;
             case Mode.Intro: UpdateIntro(toP, dt); break;
             case Mode.Idle: UpdateIdle(toP, dist, angle, dt); break;
@@ -229,11 +247,16 @@ public class KnightBoss : BossBase
     void UpdateIntro(Vector3 toP, float dt)
     {
         // Il se relève lentement, arrache son épée du sol, puis son cœur s'emballe.
-        float rise = Mathf.SmoothStep(0f, 1f, (modeT - 0.2f) / 1.8f);
-        float roar = Mathf.SmoothStep(0f, 1f, (modeT - 2.0f) / 0.35f) * (1f - Mathf.SmoothStep(0f, 1f, (modeT - 3.5f) / 0.6f));
-        if (modeT > 1.2f) TurnToward(toP, 90f * dt);
+        // En cinématique, le même enchaînement est étiré pour laisser voir le cœur monter dans l'épaule.
+        float riseA = introCine ? 0.8f : 0.2f, riseD = introCine ? 2.8f : 1.8f;
+        float roarA = introCine ? 7.4f : 2.0f, roarB = introCine ? 8.9f : 3.5f, roarAt = introCine ? 7.6f : 2.2f;
+        float end = introCine ? KnightIntroCinematic.Length : 4.2f;
+        float rise = Mathf.SmoothStep(0f, 1f, (modeT - riseA) / riseD);
+        float roar = Mathf.SmoothStep(0f, 1f, (modeT - roarA) / 0.35f) * (1f - Mathf.SmoothStep(0f, 1f, (modeT - roarB) / 0.6f));
+        if (introCine && !coreRose && modeT > 3.6f) { coreRose = true; if (core) core.MoveTo(socketShoulderR, Vector3.zero, 2.0f, false); if (pulse) pulse.Surge(1.2f); }
+        if (modeT > (introCine ? roarA - 0.4f : 1.2f)) TurnToward(toP, 90f * dt);
         target = KPose.Lerp(KPose.Lerp(KneelPose(true), IdlePose(), rise), RoarPose(), roar);
-        if (!roared && modeT > 2.2f)
+        if (!roared && modeT > roarAt)
         {
             roared = true;
             SoundBank.PlayAt("roar", head.position, 1f, 1.2f, 0.4f);
@@ -241,10 +264,18 @@ public class KnightBoss : BossBase
             if (pulse) pulse.Surge(1.5f);
             Burst(heartBone.position, 0.4f);
             gm.hud.ShowBoss();
-            gm.hud.PhaseMessage(bossName, "Un point faible brille sur son épaule droite. Parez pour briser sa posture, ou frappez l'épaule quand il s'abaisse.");
+            // l'objectif est montré par la cinématique (cœur dans l'épaule, cibles allumées), plus par du texte
         }
         if (pulse) pulse.glow = Mathf.Lerp(0.35f, 1f, rise);
-        if (modeT > 4.2f) { SetMode(Mode.Idle); cooldownLeft = 0.5f; }
+        if (modeT > end) { if (introCine && core && !coreRose) core.MoveTo(socketShoulderR, Vector3.zero, 0.3f, false); coreRose = true; SetMode(Mode.Idle); cooldownLeft = 0.5f; }
+    }
+
+    /// <summary>Le joueur passe la cinématique : le cœur file à l'épaule et le cri part tout de suite.</summary>
+    public void SkipIntro()
+    {
+        if (mode != Mode.Intro || !introCine) return;
+        if (core && !coreRose) { coreRose = true; core.MoveTo(socketShoulderR, Vector3.zero, 0.3f, false); }
+        if (modeT < 7.3f) modeT = 7.3f;
     }
 
     void UpdateIdle(Vector3 toP, float dist, float angle, float dt)
@@ -1433,8 +1464,24 @@ public class KnightBoss : BossBase
     void Warn(Transform src, float impactAtkTime, bool perilous, float tp)
     {
         float seconds = (impactAtkTime - atkT) / tp;
+        // signal sur le boss lui-même : ses veines virent au rouge (esquiver) ou au blanc (parer) pendant l'armé
+        tellStart = Time.time; tellEnd = Time.time + Mathf.Max(0.15f, seconds); tellPeril = perilous;
         gm.hud.Warn(() => src ? src.position : transform.position, seconds, perilous);
         SoundBank.PlayAt(perilous ? "warn_peril" : "warn", src.position, perilous ? 1f : 0.85f, 1.1f, 0.5f);
+    }
+
+    void UpdateTell()
+    {
+        if (!pulse) return;
+        float now = Time.time, v = 0f;
+        bool live = mode == Mode.Attack || mode == Mode.Intro;
+        if (live && now >= tellStart && now <= tellEnd)
+            v = Mathf.SmoothStep(0.25f, 1f, (now - tellStart) / Mathf.Max(0.01f, tellEnd - tellStart)); // monte pendant l'armé
+        else if (now > tellEnd && now < tellEnd + 0.35f)
+            v = 1f - (now - tellEnd) / 0.35f;                                                             // s'éteint après l'impact
+        if (!live && now <= tellEnd) v = 0f;
+        pulse.tell = v;
+        pulse.tellColor = tellPeril ? TellRed : TellWhite;
     }
 
     void Glint(bool perilous, Transform at = null)
@@ -1502,10 +1549,27 @@ public class KnightBoss : BossBase
 
         Vector3 wd = transform.TransformDirection(wdL);
         Vector3 fore = lowerR.forward;
+        // Poignet : le gantelet est solidaire de l'épée (lame ⟂ manchette). On garde l'angle avant-bras / lame
+        // dans ce qu'un poignet permet, sinon la manchette sort de l'avant-bras et l'épée bascule d'un coup.
+        float wristAng = Vector3.Angle(fore, wd);
+        float clamped = Mathf.Clamp(wristAng, wristMin, wristMax);
+        if (!Mathf.Approximately(clamped, wristAng))
+        {
+            Vector3 axis = Vector3.Cross(fore, wd);
+            if (axis.sqrMagnitude < 1e-6f) axis = Vector3.Cross(fore, transform.up);
+            if (axis.sqrMagnitude < 1e-6f) axis = transform.right;
+            wd = Quaternion.AngleAxis(clamped, axis.normalized) * fore;
+        }
         Vector3 up = fore - wd * Vector3.Dot(fore, wd);
-        if (up.sqrMagnitude < 1e-3f) up = transform.up - wd * Vector3.Dot(transform.up, wd);
         weapon.position = lowerR.position + lowerR.forward * lowerLen * k;
         weapon.rotation = Quaternion.LookRotation(wd, up.normalized);
+        if (p.twoHand > 0.01f)
+        {
+            // la main gauche reprend la fusée telle qu'elle est vraiment, sous la main droite
+            Vector3 grip = weapon.position - weapon.forward * (0.21f * k) - weapon.right * (0.02f * k);
+            Vector3 hL2 = Vector3.Lerp(hL, grip, Mathf.Clamp01(p.twoHand));
+            SolveLimb(upperL, lowerL, upperLen * k, lowerLen * k, hL2, upperL.position + transform.TransformDirection(new Vector3(-0.5f, -0.4f, -0.6f)), right);
+        }
 
         SolveLimb(thighR, shinR, thighLen * k, shinLen * k, footR.position, thighR.position + transform.forward * 1.5f * k + right * 0.15f * k, right);
         SolveLimb(thighL, shinL, thighLen * k, shinLen * k, footL.position, thighL.position + transform.forward * 1.5f * k - right * 0.15f * k, right);
