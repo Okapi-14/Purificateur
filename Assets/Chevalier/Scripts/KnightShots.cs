@@ -110,7 +110,7 @@ public class KnightShots : MonoBehaviour
 
         // ---------------------------------------------------------- attaques (unités du modèle pour la distance du joueur)
         yield return Attack(KnightBoss.Atk.Slash, 2.0f, new[] { 0.75f, 0.94f }, "K10_Slash");
-        yield return Attack(KnightBoss.Atk.Combo, 2.0f, new[] { 0.6f, 1.78f, 2.32f }, "K11_Combo");
+        yield return Attack(KnightBoss.Atk.Combo, 2.0f, new[] { 0.62f, 0.8f, 0.98f, 1.24f, 1.32f, 1.5f, 2.1f, 2.32f, 2.5f }, "K11_Combo", true);
         yield return Attack(KnightBoss.Atk.Thrust, 3.2f, new[] { 1.1f }, "K12_Thrust");
         yield return Attack(KnightBoss.Atk.Leap, 4.0f, new[] { 0.95f, 1.32f }, "K13_Leap");
         yield return Attack(KnightBoss.Atk.Kick, 1.0f, new[] { 0.6f, 0.74f }, "K14_Pietinement");
