@@ -91,6 +91,9 @@ public static class ArenaBuilder
         };
         gm.boss = BossBuilder.Build(new Vector3(0f, 0f, 16f), 180f, bm);
 
+        // ------------------------------------------------------------ cemetery dressing: detailed visuals in place of the cubes (colliders kept)
+        ArenaDresser.Dress(envRoot);
+
         // ------------------------------------------------------------ rainy night, Paris 1890 pack (visual only)
         var playerCam = gm.playerCombat.cam;
         ArenaAmbiance.Apply(envRoot, playerCam, playerCam.transform.Find("ViewModelCamera").GetComponent<Camera>());
