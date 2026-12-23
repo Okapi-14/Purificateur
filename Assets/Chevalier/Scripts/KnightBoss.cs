@@ -422,8 +422,11 @@ public class KnightBoss : BossBase
     void UpdateDead()
     {
         float k = Mathf.SmoothStep(0f, 1f, modeT / 1.6f);
+        // il s'affaisse à genoux, buste et tête tombés : la main droite lâche l'épée au sol, la gauche s'appuie par terre
         KPose dead = KneelPose(true);
-        dead.torsoPitch = 42f; dead.headPitch = 38f; dead.hipsY = -0.62f;
+        dead.hipsY = -0.62f; dead.torsoPitch = 50f; dead.headPitch = 45f;
+        dead.handR = new Vector3(0.5f, 0.42f, 0.5f); dead.weaponDir = new Vector3(0.3f, -0.12f, 0.95f);
+        dead.handL = new Vector3(-0.42f, 0.25f, 0.55f); dead.twoHand = 0f;
         target = KPose.Lerp(snap, dead, k);
         if (pulse) { pulse.glow = Mathf.Max(0f, pulse.glow - Time.deltaTime * 0.6f); pulse.rune = pulse.glow; }
         if (modeT > 5.5f && gm.state == GameState.Playing) gm.OnBossDefeated();
@@ -1266,17 +1269,30 @@ public class KnightBoss : BossBase
         var slashEnd = P(-0.26f, 0.12f, 30f, 25f, 16f, new Vector3(-0.05f, 0.98f, 0.55f), new Vector3(-0.6f, -0.55f, 0.45f), 0f, new Vector3(-0.42f, 1.05f, 0f));
         kSlash = new[] { new Key(0f, IDLE), new Key(0.7f, slashWind), new Key(0.8f, slashWind2), new Key(0.92f, slashMid, true), new Key(1.02f, slashEnd), new Key(1.35f, slashEnd), new Key(2.0f, IDLE) };
 
-        var hWindR = P(-0.14f, 0f, 18f, -45f, 8f, new Vector3(0.58f, 1.18f, 0.0f), new Vector3(0.85f, -0.25f, -0.45f), 0f, new Vector3(-0.36f, 1.1f, 0.1f));
-        var hMid = P(-0.24f, 0.08f, 30f, 0f, 14f, new Vector3(0.08f, 0.92f, 0.7f), new Vector3(0f, -0.42f, 1f), 0f, new Vector3(-0.36f, 1.05f, 0.15f));
-        var hEndL = P(-0.24f, 0.08f, 28f, 42f, 14f, new Vector3(-0.22f, 1.0f, 0.5f), new Vector3(-0.9f, -0.3f, 0.15f), 0f, new Vector3(-0.45f, 1.15f, -0.1f));
-        var hWindL = P(-0.14f, 0f, 18f, 40f, 8f, new Vector3(-0.22f, 1.25f, 0.28f), new Vector3(-0.85f, -0.2f, -0.4f), 0f, new Vector3(-0.45f, 1.1f, -0.1f));
-        var hMid2 = P(-0.24f, 0.08f, 30f, 0f, 14f, new Vector3(0.12f, 0.92f, 0.72f), new Vector3(0.05f, -0.42f, 1f), 0f, new Vector3(-0.4f, 1.05f, 0.05f));
-        var hEndR = P(-0.22f, 0.06f, 26f, -40f, 12f, new Vector3(0.55f, 1.0f, 0.35f), new Vector3(0.9f, -0.3f, 0.1f), 0f, new Vector3(-0.42f, 1.15f, 0.1f));
-        var over = P(0f, -0.05f, -10f, -6f, -5f, new Vector3(0.12f, 2.2f, -0.05f), new Vector3(0.05f, 0.45f, -0.9f), 1f);
+        // triple taille : coup droit de droite à gauche, revers de gauche à droite, puis grand coup vertical à deux mains.
+        // Chaque coup a son armé (le buste se vrille), un point de passage pour que la lame décrive un arc
+        // au lieu de couper en ligne droite, l'impact, puis une fin de geste qui emporte le buste.
+        var c1Wind = P(-0.12f, 0f, 14f, -50f, 6f, new Vector3(0.62f, 1.25f, -0.1f), new Vector3(0.7f, -0.1f, -0.7f), 0f, new Vector3(-0.4f, 1.15f, 0.2f));
+        var c1Coil = P(-0.14f, 0f, 16f, -56f, 8f, new Vector3(0.64f, 1.28f, -0.14f), new Vector3(0.65f, -0.05f, -0.75f), 0f, new Vector3(-0.4f, 1.18f, 0.24f));
+        var c1Arc = P(-0.2f, 0.05f, 24f, -28f, 10f, new Vector3(0.52f, 1.0f, 0.45f), new Vector3(0.95f, -0.35f, 0.3f), 0f, new Vector3(-0.38f, 1.1f, 0.2f));
+        var c1Hit = P(-0.24f, 0.08f, 30f, 0f, 14f, new Vector3(0.1f, 0.92f, 0.72f), new Vector3(0f, -0.42f, 1f), 0f, new Vector3(-0.36f, 1.05f, 0.15f));
+        var c1Follow = P(-0.24f, 0.08f, 30f, 28f, 14f, new Vector3(-0.18f, 0.98f, 0.58f), new Vector3(-0.85f, -0.35f, 0.45f), 0f, new Vector3(-0.45f, 1.1f, 0f));
+        var c1End = P(-0.22f, 0.06f, 26f, 45f, 12f, new Vector3(-0.3f, 1.05f, 0.35f), new Vector3(-0.9f, -0.2f, -0.3f), 0f, new Vector3(-0.48f, 1.15f, -0.12f));
+        var c2Wind = P(-0.14f, 0f, 16f, 50f, 8f, new Vector3(-0.25f, 1.3f, 0.22f), new Vector3(-0.75f, -0.05f, -0.65f), 0f, new Vector3(-0.48f, 1.15f, -0.12f));
+        var c2Arc = P(-0.2f, 0.05f, 24f, 26f, 10f, new Vector3(-0.1f, 1.0f, 0.6f), new Vector3(-0.9f, -0.35f, 0.3f), 0f, new Vector3(-0.45f, 1.1f, 0f));
+        var c2Hit = P(-0.24f, 0.08f, 30f, 0f, 14f, new Vector3(0.12f, 0.92f, 0.72f), new Vector3(0.05f, -0.42f, 1f), 0f, new Vector3(-0.4f, 1.05f, 0.05f));
+        var c2Follow = P(-0.24f, 0.08f, 30f, -30f, 14f, new Vector3(0.46f, 0.98f, 0.5f), new Vector3(0.85f, -0.35f, 0.4f), 0f, new Vector3(-0.4f, 1.1f, 0.15f));
+        var c2End = P(-0.2f, 0.05f, 24f, -42f, 12f, new Vector3(0.58f, 1.08f, 0.25f), new Vector3(0.85f, -0.2f, -0.4f), 0f, new Vector3(-0.4f, 1.15f, 0.2f));
+        var c3Rise = P(-0.06f, 0f, -2f, -14f, -2f, new Vector3(0.2f, 1.8f, 0.25f), new Vector3(0.1f, 0.9f, -0.3f), 1f);
+        var over = P(0f, -0.05f, -12f, -6f, -6f, new Vector3(0.12f, 2.2f, -0.05f), new Vector3(0.05f, 0.45f, -0.9f), 1f);
         var over2 = over; over2.handR.y += 0.04f; over2.torsoPitch -= 3f;
-        var overHit = P(-0.3f, 0.15f, 32f, 0f, 18f, new Vector3(0.05f, 0.98f, 0.72f), new Vector3(0f, -0.5f, 0.85f), 1f);
-        kCombo = new[] { new Key(0f, IDLE), new Key(0.62f, hWindR), new Key(0.78f, hMid, true), new Key(0.9f, hEndL), new Key(1.15f, hWindL), new Key(1.30f, hMid2, true),
-                         new Key(1.42f, hEndR), new Key(1.75f, over), new Key(2.15f, over2), new Key(2.30f, overHit, true), new Key(2.6f, overHit), new Key(3.2f, IDLE) };
+        var c3Arc = P(-0.16f, 0.08f, 8f, 0f, 6f, new Vector3(0.08f, 1.85f, 0.55f), new Vector3(0f, 0.35f, 1f), 1f);
+        var overHit = P(-0.3f, 0.15f, 32f, 0f, 18f, new Vector3(0.05f, 0.98f, 0.72f), new Vector3(0f, -0.4f, 0.9f), 1f);
+        var c3Bite = P(-0.38f, 0.18f, 38f, 0f, 22f, new Vector3(0.05f, 0.9f, 0.78f), new Vector3(0f, -0.45f, 0.88f), 1f);
+        kCombo = new[] { new Key(0f, IDLE), new Key(0.45f, c1Wind), new Key(0.62f, c1Coil), new Key(0.72f, c1Arc), new Key(0.78f, c1Hit, true), new Key(0.86f, c1Follow), new Key(0.98f, c1End),
+                         new Key(1.15f, c2Wind), new Key(1.24f, c2Arc), new Key(1.30f, c2Hit, true), new Key(1.37f, c2Follow), new Key(1.5f, c2End),
+                         new Key(1.8f, c3Rise), new Key(2.08f, over), new Key(2.18f, over2), new Key(2.25f, c3Arc), new Key(2.30f, overHit, true), new Key(2.38f, c3Bite),
+                         new Key(2.75f, c3Bite), new Key(3.2f, IDLE) };
 
         var thWind = P(-0.25f, -0.1f, 12f, -40f, 8f, new Vector3(0.36f, 1.2f, -0.3f), new Vector3(-0.05f, -0.15f, 1f), 1f);
         var thHit = P(-0.32f, 0.2f, 24f, 10f, 14f, new Vector3(0.1f, 1.12f, 0.78f), new Vector3(0f, -0.42f, 1f), 1f);
