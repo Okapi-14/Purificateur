@@ -49,6 +49,7 @@ public class KnightShots : MonoBehaviour
         boss = gm.boss as KnightBoss;
         home = boss.transform.position; homeYaw = boss.transform.eulerAngles.y;
         PInput.botFill = FillInput;
+        KnightIntroCinematic.Skip = false;
         yield return null;
         gm.SetState(GameState.Playing);
         boss.aiEnabled = false;
@@ -83,11 +84,18 @@ public class KnightShots : MonoBehaviour
         gm.player.Teleport(B(0f, 0f, 5f), boss.transform.eulerAngles.y + 180f);
         float t0 = Time.time;
         while (boss.mode == KnightBoss.Mode.Dormant && Time.time - t0 < 3f) yield return null;
-        Log("Réveil : mode=" + boss.mode);
-        yield return W(2.4f);
-        Place(B(-1.6f, 0.6f, 4.2f), B(0f, 1.8f, 0f));
-        yield return Shot("K02_reveil_cri");
-        yield return W(2.4f);
+        Log("Réveil : mode=" + boss.mode + " (cinématique)");
+        // cinématique d'intro vue par la caméra du joueur (la caméra de debug est coupée)
+        float c0 = Time.time;
+        foreach (var (ct, cname) in new[] { (1.6f, "C01_cine_approche"), (4.3f, "C02_cine_coeur_sort"), (5.8f, "C03_cine_coeur_epaule"),
+                                           (6.95f, "C04_cine_trois_cibles"), (8.1f, "C05_cine_cri"), (9.4f, "C06_cine_retour") })
+        {
+            while (Time.time - c0 < ct) yield return null;
+            yield return Shot(cname);
+        }
+        while (boss.mode == KnightBoss.Mode.Intro && Time.time - c0 < 14f) yield return null;
+        Log("Fin de cinématique après " + (Time.time - c0).ToString("0.0") + " s, point faible sur " + (boss.core ? boss.core.transform.parent?.name : "?"));
+        KnightIntroCinematic.Skip = true;
         boss.aiEnabled = false;
         boss.ForceIdle();
         yield return W(1.0f);

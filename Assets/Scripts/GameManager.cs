@@ -33,7 +33,7 @@ public class GameManager : MonoBehaviour
     public float sensitivity = 2f;
     public float warningIntensity = 1f;
     public float fov = 90f;
-    public bool centerSymbol;
+    public float volume = 1f;
     public bool invertY;
 
     float hitstopUntil, slowUntil, slowScale = 1f;
@@ -56,6 +56,7 @@ public class GameManager : MonoBehaviour
             if (boss is Boss) gameObject.AddComponent<DebugShots>();
             else gameObject.AddComponent<KnightShots>();
         }
+        if (System.Environment.CommandLine.Contains("-menushots")) gameObject.AddComponent<MenuShots>();
     }
 
     void Update()
@@ -66,18 +67,14 @@ public class GameManager : MonoBehaviour
         switch (state)
         {
             case GameState.Title:
-                if (Input.GetMouseButtonDown(0) || Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.Space))
-                {
-                    titleSeen = true;
-                    SetState(GameState.Playing);
-                }
+                if (Input.GetKeyDown(KeyCode.Escape)) hud.Menu.Back();
                 break;
             case GameState.Playing:
                 runTime += Time.deltaTime;
                 if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.P)) SetState(GameState.Paused);
                 break;
             case GameState.Paused:
-                if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.P)) SetState(GameState.Playing);
+                if (Input.GetKeyDown(KeyCode.Escape) && !hud.Menu.Back()) SetState(GameState.Playing);
                 break;
             case GameState.Dead:
             case GameState.Victory:
@@ -97,6 +94,25 @@ public class GameManager : MonoBehaviour
         state = s;
         stateTime = 0f;
         if (s != GameState.Paused) SaveSettings();
+    }
+
+    /// <summary>« Commencer » dans le menu d'accueil.</summary>
+    public void StartGame()
+    {
+        titleSeen = true;
+        SetState(GameState.Playing);
+    }
+
+    public void Quit()
+    {
+        SaveSettings();
+        Application.Quit();
+    }
+
+    public void SetVolume(float v)
+    {
+        volume = v;
+        AudioListener.volume = v * v; // l'oreille entend le volume de façon logarithmique
     }
 
     public void OnPlayerDeath()
@@ -163,7 +179,7 @@ public class GameManager : MonoBehaviour
         sensitivity = PlayerPrefs.GetFloat("sens", 2f);
         warningIntensity = PlayerPrefs.GetFloat("warn", 1f);
         fov = PlayerPrefs.GetFloat("fov", 90f);
-        centerSymbol = PlayerPrefs.GetInt("center", 0) == 1;
+        SetVolume(PlayerPrefs.GetFloat("volume", 1f));
         invertY = PlayerPrefs.GetInt("invy", 0) == 1;
     }
 
@@ -172,7 +188,7 @@ public class GameManager : MonoBehaviour
         PlayerPrefs.SetFloat("sens", sensitivity);
         PlayerPrefs.SetFloat("warn", warningIntensity);
         PlayerPrefs.SetFloat("fov", fov);
-        PlayerPrefs.SetInt("center", centerSymbol ? 1 : 0);
+        PlayerPrefs.SetFloat("volume", volume);
         PlayerPrefs.SetInt("invy", invertY ? 1 : 0);
         PlayerPrefs.Save();
     }

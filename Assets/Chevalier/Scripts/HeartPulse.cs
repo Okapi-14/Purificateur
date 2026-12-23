@@ -22,12 +22,30 @@ public class HeartPulse : MonoBehaviour
 
     float beatTime, surge;
     Vector3 baseScale = Vector3.one;
+
+    [Header("Signal d'attaque (diégétique)")]
+    [Tooltip("0..1 : les veines virent vers tellColor pendant l'armé d'une attaque (rouge = esquiver, blanc = parer).")]
+    public float tell;
+    [ColorUsage(false, true)] public Color tellColor = new Color(4f, 0.25f, 0.15f);
+    Color[] baseVein;
+    Color baseLight;
+    static readonly int idVein = Shader.PropertyToID("_VeinColor");
     MaterialPropertyBlock mpb;
     static readonly int idBeat = Shader.PropertyToID("_BeatTime"), idGlow = Shader.PropertyToID("_Glow"), idRune = Shader.PropertyToID("_Rune");
 
     void Start()
     {
         if (beatTransform) baseScale = beatTransform.localScale;
+        if (beatLight) baseLight = beatLight.color;
+        if (renderers != null)
+        {
+            baseVein = new Color[renderers.Length];
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                var m = renderers[i] ? renderers[i].sharedMaterial : null;
+                baseVein[i] = m && m.HasProperty(idVein) ? m.GetColor(idVein) : Color.clear;
+            }
+        }
     }
 
     /// <summary>Emballement passager (phase, nova, empoignade, coup final).</summary>
@@ -47,19 +65,27 @@ public class HeartPulse : MonoBehaviour
         beatTime += dt * bpm / 60f;
         surge = Mathf.MoveTowards(surge, 0f, Time.unscaledDeltaTime * 1.2f);
         Beat = BeatShape(beatTime);
-        float g = glow * (1f + surge);
+        float tl = Mathf.Clamp01(tell);
+        float g = glow * (1f + surge) * (1f + tl * 0.8f);
         if (mpb == null) mpb = new MaterialPropertyBlock();
         if (renderers != null)
-            foreach (var r in renderers)
+            for (int i = 0; i < renderers.Length; i++)
             {
+                var r = renderers[i];
                 if (!r) continue;
                 r.GetPropertyBlock(mpb);
+                if (baseVein != null && i < baseVein.Length && baseVein[i].a > 0f)
+                    mpb.SetColor(idVein, Color.Lerp(baseVein[i], tellColor, tl));
                 mpb.SetFloat(idBeat, beatTime);
                 mpb.SetFloat(idGlow, g);
                 mpb.SetFloat(idRune, rune * (1f + surge * 0.5f));
                 r.SetPropertyBlock(mpb);
             }
-        if (beatLight) beatLight.intensity = lightIntensity * g * (0.4f + Beat * 0.9f);
+        if (beatLight)
+        {
+            beatLight.intensity = lightIntensity * g * (0.4f + Beat * 0.9f);
+            beatLight.color = Color.Lerp(baseLight, tellColor.maxColorComponent > 0f ? tellColor / tellColor.maxColorComponent : baseLight, tl);
+        }
         if (beatTransform) beatTransform.localScale = baseScale * scaleMul * (1f + Beat * beatScale * (1f + surge * 0.5f));
     }
 }
