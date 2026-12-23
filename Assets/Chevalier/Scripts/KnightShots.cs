@@ -87,6 +87,7 @@ public class KnightShots : MonoBehaviour
         Log("Réveil : mode=" + boss.mode + " (cinématique)");
         // cinématique d'intro vue par la caméra du joueur (la caméra de debug est coupée)
         float c0 = Time.time;
+        DebugShots.HideHud = false;   // laisser l'ATH dessiner les bandes noires de la cinématique
         foreach (var (ct, cname) in new[] { (1.6f, "C01_cine_approche"), (4.3f, "C02_cine_coeur_sort"), (5.8f, "C03_cine_coeur_epaule"),
                                            (6.95f, "C04_cine_trois_cibles"), (8.1f, "C05_cine_cri"), (9.4f, "C06_cine_retour") })
         {
@@ -96,6 +97,7 @@ public class KnightShots : MonoBehaviour
         while (boss.mode == KnightBoss.Mode.Intro && Time.time - c0 < 14f) yield return null;
         Log("Fin de cinématique après " + (Time.time - c0).ToString("0.0") + " s, point faible sur " + (boss.core ? boss.core.transform.parent?.name : "?"));
         KnightIntroCinematic.Skip = true;
+        DebugShots.HideHud = true;
         boss.aiEnabled = false;
         boss.ForceIdle();
         yield return W(1.0f);
