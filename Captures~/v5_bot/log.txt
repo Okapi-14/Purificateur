@@ -1,0 +1,33 @@
+Échelle du chevalier : 6,00 (hauteur ≈ 14,5 m)
+Réveil : mode=Intro (cinématique)
+Fin de cinématique après 9,8 s, point faible sur Support_EpauleD
+Fiole d'énergie : vie 40 -> 80,0 (attendu 80), fioles 3 -> 2, état=Idle, bras rendu=True
+Fiole interrompue : vie 60 -> 55,0 (attendu 55), fioles 2 -> 2, état=Idle
+Attaque Slash : dégâts au joueur 26, mode=Idle, déplacement du boss 3,0 m
+Attaque Combo : dégâts au joueur 74, mode=Idle, déplacement du boss 7,2 m
+Attaque Thrust : dégâts au joueur 38, mode=Idle, déplacement du boss 7,2 m
+Attaque Leap : dégâts au joueur 36, mode=Idle, déplacement du boss 19,8 m
+Attaque Kick : dégâts au joueur 22, mode=Idle, déplacement du boss 1,5 m
+Attaque Spin : dégâts au joueur 24, mode=Idle, déplacement du boss 0,0 m
+Attaque Backhand : dégâts au joueur 18, mode=Idle, déplacement du boss 0,9 m
+Attaque Bound : dégâts au joueur 45, mode=Idle, déplacement du boss 27,6 m
+Attaque Orbs : dégâts au joueur 16, mode=Idle, déplacement du boss 0,0 m
+Attaque Laser : dégâts au joueur 32, mode=Idle, déplacement du boss 0,0 m
+Parade : parades 0 -> 1, posture=20
+IA 26 s : attaques [Backhand Slash Kick Leap Thrust Slash Backhand Combo ] blocages +4 parades +0 coups +4 | 67 i/s
+Phase 1 : point faible (genoux) à 2,9 m du sol
+Phase 1 : point faible visable=True
+   diag : CoreOpen=True stagger=True dist=2,5 angle=0 rayon->PointFaible à 1,4 cam=(11.6, 1.7, -32.6) cœur=(10.4, 2.9, -30.8) boss=(8.9, 0.0, -28.9)
+Après le coup : phase=2 mode=Idle
+Phase 2 : point faible (genoux) à 2,9 m du sol
+Phase 2 : point faible visable=True
+   diag : CoreOpen=True stagger=True dist=2,4 angle=0 rayon->PointFaible à 1,3 cam=(9.5, 1.7, -28.2) cœur=(8.8, 2.9, -26.4) boss=(7.2, 0.0, -24.5)
+Après le coup : phase=3 mode=Idle
+Attaque Nova : dégâts au joueur 30, mode=Idle, déplacement du boss 0,0 m
+Attaque Grab : dégâts au joueur 34, mode=Idle, déplacement du boss 2,6 m
+Attaque Wave : dégâts au joueur 26, mode=Idle, déplacement du boss 1,6 m
+Phase 3 : effondré=True cœur exposé=True à 2,9 m
+   diag : CoreOpen=True stagger=True dist=2,4 angle=0 rayon->PointFaible à 1,3 cam=(0.8, 1.7, 10.0) cœur=(0.8, 2.9, 12.0) boss=(0.0, 0.0, 14.4)
+Phase 3 : cœur visable=True coup de grâce à mains nues=True
+Fin du coup de grâce : boss mode=Dead joueur=Execute
+État final : Victory
