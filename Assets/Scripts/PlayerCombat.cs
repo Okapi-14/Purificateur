@@ -15,7 +15,7 @@ public struct AttackHit
 
 /// <summary>
 /// Sword combat: 3-hit combo, block (chip damage), perfect parry (posture damage + strong feedback),
-/// heal flasks, and sword strikes on the boss weak point (phase change + knockback).
+/// energy flasks crushed in the mechanical hand, and sword strikes on the boss weak point (phase change + knockback).
 /// </summary>
 public class PlayerCombat : MonoBehaviour
 {
@@ -25,6 +25,8 @@ public class PlayerCombat : MonoBehaviour
     public SwordViewModel sword;
     [Tooltip("Coup de grâce à mains nues (boss Chevalier, phase 3). Optionnel.")]
     public HeartFinisher heartFinisher;
+    [Tooltip("Fiole d'énergie craquée dans la main mécanique. Sans elle, l'ancienne fiole simple est affichée.")]
+    public FlaskCrush flaskCrush;
 
     [Header("Health")]
     public float maxHealth = 100f;
@@ -32,7 +34,9 @@ public class PlayerCombat : MonoBehaviour
     public int maxFlasks = 3;
     public int flasks = 3;
     public float flaskHeal = 40f;
-    public float healTime = 0.8f;
+    public float healTime = 0.95f;        // player busy (no attack, no guard)
+    public float healFlowDelay = 0.3f;    // after the crack, the first motes reach the arm
+    public float healFlowTime = 0.8f;     // health rises while the motes sink in
 
     [Header("Defense")]
     public float parryWindow = 0.2f;
@@ -56,6 +60,8 @@ public class PlayerCombat : MonoBehaviour
     float attackStart, comboUntil, stateEnd, invulnUntil;
     int combo;
     bool hitDone, attackQueued;
+    bool flaskCracked;
+    float crackAt, healFrom, healLeft;    // healLeft: health still flowing into the arm
 
     GameManager gm;
 
@@ -65,12 +71,20 @@ public class PlayerCombat : MonoBehaviour
         health = maxHealth;
         flasks = maxFlasks;
         DisplayHealth = health;
+        if (flaskCrush && sword && sword.vial) { sword.vial.SetActive(false); sword.vial = null; }
     }
 
     void Update()
     {
         DisplayHealth = Mathf.MoveTowards(DisplayHealth, health, Time.deltaTime * 35f);
         if (cstate == CState.Dead || !gm || !gm.Playing) { if (sword) sword.SetBlocking(false); return; }
+
+        if (healLeft > 0f && Time.time >= healFrom)
+        {
+            float h = Mathf.Min(healLeft, flaskHeal / healFlowTime * Time.deltaTime);
+            healLeft -= h;
+            health = Mathf.Min(maxHealth, health + h);
+        }
 
         CoreTargetable = cstate != CState.Execute && CoreInReach();
 
@@ -89,7 +103,7 @@ public class PlayerCombat : MonoBehaviour
         {
             case CState.Idle:
                 if (PInput.attackDown) StartSwing();
-                else if (PInput.healDown && flasks > 0 && health < maxHealth) StartHeal();
+                else if (PInput.healDown && flasks > 0 && health + healLeft < maxHealth) StartHeal();
                 break;
 
             case CState.Attack:
@@ -108,14 +122,8 @@ public class PlayerCombat : MonoBehaviour
             }
 
             case CState.Heal:
-                if (Time.time >= stateEnd)
-                {
-                    flasks--;
-                    health = Mathf.Min(maxHealth, health + flaskHeal);
-                    gm.hud.Flash(new Color(1f, 0.6f, 0.25f), 0.25f);
-                    SoundBank.Play2D("heal", 0.8f);
-                    cstate = CState.Idle;
-                }
+                if (!flaskCracked && Time.time >= crackAt) CrackFlask();
+                if (Time.time >= stateEnd) cstate = CState.Idle;
                 break;
 
             case CState.Stagger:
@@ -229,11 +237,32 @@ public class PlayerCombat : MonoBehaviour
 
     public void SetInvulnerable(float seconds) { invulnUntil = Time.time + seconds; }
 
-    void StartHeal()
+    /// <summary>
+    /// The mechanical hand brings up an energy flask and crushes it. A hit before the crack interrupts the
+    /// gesture (flask kept); once cracked, the fluid keeps flowing into the arm whatever happens.
+    /// </summary>
+    public void StartHeal()
     {
+        bool crush = flaskCrush && flaskCrush.Ready;
         cstate = CState.Heal;
+        flaskCracked = false;
+        crackAt = Time.time + (crush ? flaskCrush.crackTime : healTime * 0.8f);
         stateEnd = Time.time + healTime;
         sword.PlayHeal(healTime);
+        if (crush) flaskCrush.Play();
+    }
+
+    void CrackFlask()
+    {
+        flaskCracked = true;
+        flasks--;
+        healLeft += flaskHeal;
+        healFrom = Time.time + healFlowDelay;
+        gm.hud.Flash(new Color(0.45f, 0.75f, 1f), 0.14f);
+        camFX.Kick(new Vector3(-1.2f, 0.8f, 0.6f));
+        camFX.Shake(0.1f);
+        if (flaskCrush && flaskCrush.Ready) flaskCrush.Crack();
+        else SoundBank.Play2D("flask_heal", 0.8f);
     }
 
     // ------------------------------------------------------------------ defense
@@ -322,6 +351,7 @@ public class PlayerCombat : MonoBehaviour
         gm.Hitstop(0.06f);
         motor.AddImpulse(a.knockback);
         sword.Cancel();
+        if (flaskCrush) flaskCrush.Cancel();
         cstate = CState.Stagger;
         stateEnd = Time.time + 0.35f;
         invulnUntil = Time.time + 0.45f;

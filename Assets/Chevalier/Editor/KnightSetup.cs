@@ -17,11 +17,13 @@ public static class KnightSetup
     const string Root = "Assets/Chevalier";
     const string DataKnight = Root + "/Data/Chevalier";
     const string DataArm = Root + "/Data/BrasMeca";
+    const string DataFlask = Root + "/Data/FioleEnergie";
     const string GenDir = Root + "/Generated";
     const string MatDir = Root + "/Materials";
     const string PrefabDir = Root + "/Prefabs";
     const string KnightPrefab = PrefabDir + "/Chevalier.prefab";
     const string ArmPrefab = PrefabDir + "/BrasMeca.prefab";
+    const string FlaskPrefab = PrefabDir + "/FioleEnergie.prefab";
     const string SourceScene = "Assets/Scenes/Arena.unity";
     const string KnightScene = "Assets/Scenes/Arena_Chevalier.unity";
     const int BossLayer = 9;
@@ -35,6 +37,7 @@ public static class KnightSetup
         ImportAssets();
         BuildKnightPrefab();
         BuildArmPrefab();
+        BuildFlaskPrefab();
         BuildScene();
         Debug.Log("[Chevalier] Terminé : ouvrir " + KnightScene + " et lancer.");
     }
@@ -87,7 +90,7 @@ public static class KnightSetup
         Directory.CreateDirectory(PrefabDir);
         AssetDatabase.Refresh();
         SetupTextures();
-        foreach (var dir in new[] { DataKnight, DataArm })
+        foreach (var dir in new[] { DataKnight, DataArm, DataFlask })
             foreach (var guid in AssetDatabase.FindAssets("t:TextAsset", new[] { dir }))
             {
                 string path = AssetDatabase.GUIDToAssetPath(guid);
@@ -123,7 +126,7 @@ public static class KnightSetup
     {
         var ta = AssetDatabase.LoadAssetAtPath<TextAsset>(path);
         string name = Path.GetFileNameWithoutExtension(path);
-        string folder = path.Contains("/BrasMeca/") ? "BrasMeca_" : "";
+        string folder = path.Contains("/BrasMeca/") ? "BrasMeca_" : path.Contains("/FioleEnergie/") ? "Fiole_" : "";
         using (var br = new BinaryReader(new MemoryStream(ta.bytes)))
         {
             if (new string(br.ReadChars(4)) != "KMSH") { Debug.LogError("[Chevalier] format inconnu : " + path); return; }
@@ -231,6 +234,8 @@ public static class KnightSetup
         Armure("conduit", "Acier", new Color(0.6f, 0.8f, 1.2f), 6f, 0.7f, 1.2f, 0.2f, 0.4f, 0.3f);
         var rune = Armure("rune", "Acier", new Color(0.05f, 0.1f, 0.2f), 3f, 0f, 0.9f, 0f, 3f, 0.5f);
         rune.SetFloat("_IsRune", 1f);
+
+        Mat("verre", Shader.Find("Purificateur/Chevalier/Verre"));
 
         var cape = Mat("cape", Shader.Find("Purificateur/Chevalier/Tissu"));
         cape.SetTexture("_MainTex", Tex("Tissu_BaseColor"));
@@ -497,12 +502,44 @@ public static class KnightSetup
         Debug.Log("[Chevalier] Prefab : " + ArmPrefab);
     }
 
+    // ================================================================== prefab de la fiole d'énergie
+
+    [MenuItem("Purificateur/Chevalier/3b. Construire le prefab de la fiole d'énergie")]
+    public static void BuildFlaskPrefab()
+    {
+        EnsureLoaded();
+        var rig = JsonUtility.FromJson<Rig>(AssetDatabase.LoadAssetAtPath<TextAsset>(DataFlask + "/FioleEnergie_Rig.json").text);
+        var root = new GameObject("FioleEnergie") { layer = 2 };
+        BuildRig(rig, root.transform, "Fiole_", 2, false, new List<Renderer>());
+        PrefabUtility.SaveAsPrefabAsset(root, FlaskPrefab);
+        Object.DestroyImmediate(root);
+        Debug.Log("[Chevalier] Prefab : " + FlaskPrefab);
+    }
+
+    /// <summary>Met la fiole dans la main mécanique : le soin la craque et le fluide rentre dans le bras.</summary>
+    static void WireFlask(PlayerCombat combat, MechArm arm)
+    {
+        var go = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(FlaskPrefab), combat.gameObject.scene);
+        go.transform.SetParent(arm.root, false);
+        go.transform.localPosition = arm.palmOffset;
+        var parts = go.GetComponentsInChildren<Transform>(true).GroupBy(t => t.name).ToDictionary(g => g.Key, g => g.First());
+        var fc = combat.gameObject.GetComponent<FlaskCrush>();
+        if (!fc) fc = combat.gameObject.AddComponent<FlaskCrush>();
+        fc.arm = arm; fc.finisher = combat.heartFinisher; fc.cam = combat.cam;
+        fc.vial = go.transform; fc.capTop = parts["Haut"]; fc.capBottom = parts["Bas"];
+        fc.glass = parts["Verre"].GetComponent<Renderer>(); fc.fluid = parts["Fluide"].GetComponent<Renderer>();
+        fc.moteMat = mats["fx_halo"]; fc.shardMat = mats["fx_onde"];
+        combat.flaskCrush = fc;
+    }
+
     // ================================================================== scène
 
     [MenuItem("Purificateur/Chevalier/4. Créer la scène Arena_Chevalier")]
     public static void BuildScene()
     {
         if (!File.Exists(SourceScene)) { Debug.LogError("[Chevalier] scène introuvable : " + SourceScene); return; }
+        EnsureLoaded();
+        if (!File.Exists(FlaskPrefab)) BuildFlaskPrefab();
         EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo();
         AssetDatabase.DeleteAsset(KnightScene);
         AssetDatabase.CopyAsset(SourceScene, KnightScene);
@@ -538,6 +575,7 @@ public static class KnightSetup
         if (!hf) hf = combat.gameObject.AddComponent<HeartFinisher>();
         hf.arm = arm; hf.motor = combat.motor; hf.combat = combat; hf.sword = combat.sword; hf.cam = cam;
         combat.heartFinisher = hf;
+        WireFlask(combat, arm);
 
         if (!Object.FindFirstObjectByType<BossSceneSwitch>()) gm.gameObject.AddComponent<BossSceneSwitch>();
 
