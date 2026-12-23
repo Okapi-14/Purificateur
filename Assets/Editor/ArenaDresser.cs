@@ -29,6 +29,7 @@ public static class ArenaDresser
     static readonly Dictionary<string, Mesh> cache = new Dictionary<string, Mesh>();
     static readonly Dictionary<string, GameObject> models = new Dictionary<string, GameObject>();
     static int dressed, props, kept;
+    static readonly List<Transform> strip = new List<Transform>();
 
     [MenuItem("Purificateur/Habiller l'arene (cimetiere)")]
     static void DressOpenScene()
@@ -42,6 +43,7 @@ public static class ArenaDresser
         if (!LoadAssets()) { Debug.LogWarning("[ArenaDresser] Assets/Cimetiere missing, arena left as greybox"); return; }
         cache.Clear();
         dressed = props = kept = 0;
+        strip.Clear();
         var done = new HashSet<Transform>();
 
         // Graves first: each group of cubes becomes one prop.
@@ -53,6 +55,14 @@ public static class ArenaDresser
         foreach (var mf in envRoot.GetComponentsInChildren<MeshFilter>(true))
             if (mf.sharedMesh && mf.sharedMesh.name == "Cube" && !done.Contains(mf.transform)) cubes.Add(mf);
         foreach (var mf in cubes) DressCube(mf.transform);
+
+        // Retour d'Antoine : plus aucun rendu de placeholder sous les assets (clignotements). Seul le collider reste.
+        foreach (var t in strip)
+        {
+            if (!t) continue;
+            var mr = t.GetComponent<MeshRenderer>(); if (mr) Object.DestroyImmediate(mr);
+            var f = t.GetComponent<MeshFilter>(); if (f) Object.DestroyImmediate(f);
+        }
 
         Debug.Log("[ArenaDresser] dressed " + dressed + " blocks, " + props + " props, " + kept + " left as is, " + cache.Count + " unique meshes");
     }
@@ -162,6 +172,7 @@ public static class ArenaDresser
         var r = t.GetComponent<MeshRenderer>();
         if (r) r.enabled = false;
         done.Add(t);
+        strip.Add(t);
     }
 
     struct OBox { public Vector3 center; public Quaternion rot; public Vector3 size; }
@@ -264,13 +275,13 @@ public static class ArenaDresser
         if (mat == "windowLit" && n.Contains("Rosace"))
         {
             Fit("Rosace", t.parent, Union(t), FitMode.XYDepthAvg, FrontYaw);
-            r.enabled = false;
+            r.enabled = false; strip.Add(t);
             return;
         }
         if (mat == "wood" && n.StartsWith("Cercueil"))
         {
             Fit("Cercueil", t.parent, Union(t), FitMode.All, FrontYaw);
-            r.enabled = false;
+            r.enabled = false; strip.Add(t);
             return;
         }
         if (mat == "wood") { Visual(t, "Planches", Planks, "Bois"); return; }
@@ -332,6 +343,7 @@ public static class ArenaDresser
         go.layer = t.gameObject.layer;
         Static(go, false);
         r.enabled = false;
+        strip.Add(t);
         dressed++;
     }
 
@@ -355,20 +367,21 @@ public static class ArenaDresser
         b.Swap = swap;
         float hu = (swap ? sz : sx) / 2f, hw = (swap ? sx : sz) / 2f, hy = sy / 2f;
         string tr = Trim(mat);
-        b.Box(-hu, -hy, -hw, hu, hy, hw, mat);
+        const float e = 0.004f; // bands overhang the ends a little: no coplanar faces (z-fighting)
+        b.Box(-hu, -hy, -hw, hu, topBand ? hy - 0.01f : hy, hw, mat);
         float p = Mathf.Min(0.45f, sy * 0.18f);
         if (plinth)
         {
-            b.Box(-hu, -hy, -hw - 0.05f, hu, -hy + p, hw + 0.05f, "Mousse");
-            b.Slope(-hu, hu, -hy + p, 0.05f, hw, 0.05f, "Mousse");
+            b.Box(-hu - e, -hy, -hw - 0.05f, hu + e, -hy + p, hw + 0.05f, "Mousse");
+            b.Slope(-hu - e, hu + e, -hy + p, 0.05f, hw, 0.05f, "Mousse");
         }
         float course = sy >= 1.6f ? hy - Mathf.Min(0.55f, sy * 0.12f) : hy;
         if (sy >= 1.6f)
         {
-            b.Box(-hu, course, -hw - 0.04f, hu, course + 0.14f, hw + 0.04f, tr);
-            b.SlopeDown(-hu, hu, course, 0.06f, hw, 0.04f, tr);
+            b.Box(-hu - e, course, -hw - 0.04f, hu + e, course + 0.14f, hw + 0.04f, tr);
+            b.SlopeDown(-hu - e, hu + e, course, 0.06f, hw, 0.04f, tr);
         }
-        if (topBand) b.Box(-hu, hy - 0.12f, -hw - 0.03f, hu, hy, hw + 0.03f, tr);
+        if (topBand) b.Box(-hu - e, hy - 0.12f, -hw - 0.03f, hu + e, hy, hw + 0.03f, tr);
         if (2f * hu >= 2.4f && sy >= 1.6f)
         {
             int n = Mathf.Max(1, Mathf.RoundToInt(2f * hu / 3f));
@@ -414,7 +427,7 @@ public static class ArenaDresser
         float hx = sx / 2f, hy = sy / 2f, hz = sz / 2f, i = 0.05f;
         string tr = Trim(mat);
         float c = Mathf.Min(hx, hz) * 0.12f;
-        b.Frustum(0f, 0f, hx - i, hz - i, hx - i, hz - i, -hy, hy, c, c, mat, true, true);
+        b.Frustum(0f, 0f, hx - i, hz - i, hx - i, hz - i, -hy + 0.4f, hy - 0.28f, c, c, mat, false, false);
         b.Frustum(0f, 0f, hx, hz, hx, hz, -hy, -hy + 0.4f, c * 0.5f, c * 0.5f, tr, true, false);
         b.Frustum(0f, 0f, hx, hz, hx - i, hz - i, -hy + 0.4f, -hy + 0.5f, c * 0.5f, c, tr, false, false);
         b.Frustum(0f, 0f, hx - i, hz - i, hx, hz, hy - 0.4f, hy - 0.28f, c, c * 0.5f, tr, false, false);
@@ -478,13 +491,14 @@ public static class ArenaDresser
         b.Swap = swap;
         float hu = (swap ? sz : sx) / 2f, hw = (swap ? sx : sz) / 2f, hy = sy / 2f;
         string tr = Trim(mat);
-        b.Box(-hu, -hy, -hw, hu, hy, hw, mat);
+        const float e = 0.004f;
+        b.Box(-hu, -hy + 0.01f, -hw, hu, hy - 0.01f, hw, mat);
         if (sy >= 0.4f)
         {
-            b.Box(-hu, -hy, -hw - 0.03f, hu, -hy + 0.09f, hw + 0.03f, tr);
+            b.Box(-hu - e, -hy, -hw - 0.03f, hu + e, -hy + 0.09f, hw + 0.03f, tr);
             float top = Mathf.Min(0.16f, sy * 0.25f);
-            b.Box(-hu, hy - top, -hw - 0.06f, hu, hy, hw + 0.06f, tr);
-            b.SlopeDown(-hu, hu, hy - top, 0.05f, hw, 0.06f, tr);
+            b.Box(-hu - e, hy - top, -hw - 0.06f, hu + e, hy, hw + 0.06f, tr);
+            b.SlopeDown(-hu - e, hu + e, hy - top, 0.05f, hw, 0.06f, tr);
             if (sy >= 0.6f)
             {
                 float dy1 = hy - top - 0.05f, dy0 = dy1 - 0.12f;
@@ -495,7 +509,8 @@ public static class ArenaDresser
         }
         else
         {
-            b.Box(-hu, hy - 0.06f, -hw - 0.03f, hu, hy, hw + 0.03f, tr);
+            b.Box(-hu - e, hy - 0.06f, -hw - 0.03f, hu + e, hy, hw + 0.03f, tr);
+            b.Box(-hu - e, -hy, -hw - 0.01f, hu + e, -hy + 0.01f, hw + 0.01f, mat);
         }
         b.Swap = false;
     }
@@ -507,8 +522,9 @@ public static class ArenaDresser
         float c = Mathf.Min(0.06f, Mathf.Min(hx, Mathf.Min(hy, hz)) * 0.3f);
         string tr = mat == "Fonte" ? "Fonte" : Trim(mat);
         float band = Mathf.Min(0.2f, sy * 0.15f);
-        b.Frustum(0f, 0f, hx - 0.03f, hz - 0.03f, hx - 0.03f, hz - 0.03f, -hy, hy, c, c, mat, true, true);
-        if (sy > 0.6f)
+        bool bands = sy > 0.6f;
+        b.Frustum(0f, 0f, hx - 0.03f, hz - 0.03f, hx - 0.03f, hz - 0.03f, bands ? -hy + band : -hy, bands ? hy - band * 0.7f : hy, c, c, mat, !bands, !bands);
+        if (bands)
         {
             b.Frustum(0f, 0f, hx, hz, hx, hz, -hy, -hy + band, c * 0.5f, c * 0.5f, tr, true, true);
             b.Frustum(0f, 0f, hx, hz, hx, hz, hy - band * 0.7f, hy, c * 0.5f, c * 0.5f, tr, true, true);
@@ -583,7 +599,7 @@ public static class ArenaDresser
     static void ZincRoof(MB b, float sx, float sy, float sz, string mat)
     {
         float hx = sx / 2f, hy = sy / 2f, hz = sz / 2f;
-        b.Box(-hx, -hy, -hz, hx, hy, hz, "Sombre");
+        b.Box(-hx, -hy, -hz, hx, hy - 0.07f, hz, "Sombre");
         b.Box(-hx - 0.02f, hy - 0.06f, -hz - 0.02f, hx + 0.02f, hy, hz + 0.02f, mat);
         for (float x = -hx + 0.25f; x < hx; x += 0.5f) b.Box(x - 0.015f, hy, -hz, x + 0.015f, hy + 0.035f, hz, mat);
         b.Box(-hx, hy, -0.06f, hx, hy + 0.06f, 0.06f, mat);
@@ -600,7 +616,7 @@ public static class ArenaDresser
         for (int i = 0; i < n; i++)
         {
             float k0 = inset * i / n, k1 = inset * (i + 1) / n;
-            b.Frustum(0f, 0f, hx - k0 + 0.03f, hz - k0 + 0.03f, hx - k1, hz - k1, -hy + eave + i * h, -hy + eave + (i + 1) * h, 0f, 0f, mat, i == n - 1, false);
+            b.Frustum(0f, 0f, hx - k0 + 0.03f, hz - k0 + 0.03f, hx - k1, hz - k1, -hy + eave + i * h, -hy + eave + (i + 1) * h, 0f, 0f, mat, i == n - 1, i == 0);
         }
     }
 
@@ -632,11 +648,11 @@ public static class ArenaDresser
         float hu = (swap ? sz : sx) / 2f, hw = (swap ? sx : sz) / 2f, hy = sy / 2f;
         float t = Mathf.Min(0.05f, hw);
         float top = hy - 0.2f;
-        b.Box(-hu, -hy + 0.1f, -t, hu, -hy + 0.18f, t, mat);
-        b.Box(-hu, top - 0.08f, -t, hu, top, t, mat);
-        b.Box(-hu, -0.04f, -t * 0.8f, hu, 0.04f, t * 0.8f, mat);
-        b.Box(-hu, -hy + 0.1f, -t, -hu + 0.08f, top, t, mat);
-        b.Box(hu - 0.08f, -hy + 0.1f, -t, hu, top, t, mat);
+        b.Box(-hu + 0.01f, -hy + 0.1f, -t, hu - 0.01f, -hy + 0.18f, t, mat);
+        b.Box(-hu + 0.01f, top - 0.08f, -t, hu - 0.01f, top, t, mat);
+        b.Box(-hu + 0.01f, -0.04f, -t * 0.8f, hu - 0.01f, 0.04f, t * 0.8f, mat);
+        b.Box(-hu, -hy + 0.1f, -t * 1.15f, -hu + 0.08f, top + 0.01f, t * 1.15f, mat);
+        b.Box(hu - 0.08f, -hy + 0.1f, -t * 1.15f, hu, top + 0.01f, t * 1.15f, mat);
         for (float u = -hu + 0.2f; u < hu - 0.12f; u += 0.14f)
         {
             float r = t * 0.5f;
@@ -658,7 +674,7 @@ public static class ArenaDresser
         {
             float a0 = i * Mathf.PI * 2f / seg, a1 = (i + 1) * Mathf.PI * 2f / seg;
             b.RingSegment(a0, a1, R - 0.1f, R, -w * 0.5f, w * 0.5f, "Bois");
-            b.RingSegment(a0, a1, R - 0.01f, R + 0.0f, -w * 0.55f, w * 0.55f, mat);
+            b.RingSegment(a0, a1, R - 0.012f, R + 0.012f, -w * 0.55f, w * 0.55f, mat);
         }
         b.Frustum(0f, 0f, 0.14f, 0.14f, 0.14f, 0.14f, -w, w, 0.05f, 0.05f, mat, true, true);
         for (int i = 0; i < 8; i++) b.Spoke(i * Mathf.PI / 4f, 0.12f, R - 0.08f, 0.035f, "Bois");
