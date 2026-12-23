@@ -10,6 +10,7 @@ using UnityEngine;
 public static class SoundOverrides
 {
     static Dictionary<string, List<AudioClip>> variants;
+    static readonly Dictionary<string, int> last = new Dictionary<string, int>();
 
     static void Load()
     {
@@ -26,6 +27,11 @@ public static class SoundOverrides
     public static AudioClip Pick(string name)
     {
         if (variants == null) Load();
-        return variants.TryGetValue(name, out var l) && l.Count > 0 ? l[Random.Range(0, l.Count)] : null;
+        if (!variants.TryGetValue(name, out var l) || l.Count == 0) return null;
+        // jamais deux fois la même variante de suite : sinon l'oreille repère la répétition (pas, coups d'épée)
+        int k = l.Count > 1 ? Random.Range(0, l.Count - 1) : 0;
+        if (l.Count > 1 && last.TryGetValue(name, out int prev) && k >= prev) k++;
+        last[name] = k;
+        return l[k];
     }
 }
